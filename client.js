@@ -19,6 +19,393 @@ window.__ModuleLoader__.load({
     const AUTOSAVE_MS = 800;
 
     /* ------------------------------------------------------------ */
+    /* i18n                                                          */
+    /* ------------------------------------------------------------ */
+
+    const LOCALE_NS = 'fm-notebook';
+    const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const MESSAGES = {
+      zh: {
+        loadFailed: '读取失败',
+        requestFailed: '请求失败 ({status})',
+        opFailed: '操作失败：{message}',
+        saveFailed: '保存失败：{message}',
+        deleteFailed: '删除失败：{message}',
+        addFailed: '添加失败：{message}',
+        untitledNote: '无标题记事',
+        untitledTodo: '未命名待办',
+        justNow: '刚刚',
+        minutesAgo: '{n} 分钟前',
+        hoursAgo: '{n} 小时前',
+        yesterday: '昨天',
+        today: '今天',
+        tomorrow: '明天',
+        todayAt: '今天 {hm}',
+        tomorrowAt: '明天 {hm}',
+        yesterdayAt: '昨天 {hm}',
+        groupOverdue: '逾期',
+        groupToday: '今天',
+        groupFuture: '未来',
+        groupNone: '无日期',
+        groupDone: '已完成',
+        markDone: '标记为完成',
+        markUndone: '标记为未完成',
+        reminded: '已提醒',
+        remindAt: '到点提醒',
+        priorityHighShort: '高优先',
+        priorityLowShort: '低优先',
+        emptyTitle: '把灵感先记下来',
+        emptySub: '工作里冒出来的想法、下一步计划、待办，都可以先扔进来。也可以直接对我说「记到记事本」，我帮你保存。',
+        emptyTip: '小提示：右下角有一个悬浮的快速记录按钮，任何时候都能随手记。',
+        emptyNewNote: '写一条记事',
+        emptyNewTodo: '加一个待办',
+        selectTextForSize: '先选中要调整字号的文字',
+        titlePlaceholder: '标题（可留空）',
+        pin: '置顶',
+        unpin: '取消置顶',
+        delete: '删除',
+        confirmDelete: '确认删除',
+        sizeSmall: '小号字',
+        sizeNormal: '标准字号',
+        sizeLarge: '大号字',
+        bold: '加粗',
+        italic: '斜体',
+        underline: '下划线',
+        bulletList: '项目符号列表',
+        orderedList: '编号列表',
+        listBulletLabel: '• 列表',
+        listOrderedLabel: '1. 列表',
+        notePlaceholder: '想到什么就写下来…',
+        tagsPlaceholderExample: '标签，用逗号分隔（例如：灵感，下一步）',
+        tagsPlaceholder: '标签，用逗号分隔',
+        updatedAt: '更新于 {time}',
+        updatedPrefix: '更新：{time}',
+        newNoteLabel: '新记事',
+        autosaveHint: '自动保存 · Ctrl+S 立即保存',
+        saving: '保存中…',
+        editing: '编辑中…',
+        saved: '已保存',
+        toTodo: '转为待办',
+        movedToTrash: '已移到回收站（7 天内可恢复）',
+        emptyNoteConvert: '记事是空的，没法转待办',
+        todoTitlePlaceholder: '待办标题',
+        todoNotePlaceholder: '补充说明（可选）',
+        convertNotePlaceholder: '备注（可选）',
+        dueDate: '截止日期',
+        remindTime: '提醒时间',
+        clear: '清除',
+        remindHint: '到点后会在窗口右下角弹出提醒（DSH 开着时才会响）。',
+        priority: '优先级',
+        priorityLow: '低',
+        priorityNormal: '普通',
+        priorityHigh: '高',
+        needTodoTitle: '先写待办标题',
+        addedToTodo: '已加入待办',
+        addedToTodoCheck: '已加入待办 ✓',
+        cancel: '取消',
+        adding: '添加中…',
+        addTodo: '加入待办',
+        copyContent: '复制内容',
+        copyTitle: '复制标题',
+        export: '导出',
+        loadTrashFailed: '读取回收站失败',
+        loadTrashFailedMsg: '读取回收站失败：{message}',
+        restored: '已恢复',
+        restoreFailed: '恢复失败：{message}',
+        trashEmptied: '回收站已清空',
+        emptyTrashFailed: '清空失败：{message}',
+        trashMeta: '{kind} · 删除于 {time}',
+        restore: '恢复',
+        trashTitle: '回收站（保留 7 天）',
+        close: '关闭',
+        loading: '正在读取…',
+        trashEmpty: '回收站是空的',
+        trashHint: '超过 7 天的条目会自动清除',
+        confirmEmptyTrash: '确认清空',
+        emptyTrash: '清空回收站',
+        copied: '已复制',
+        copyFailed: '复制失败',
+        tagsPrefix: '标签：{tags}',
+        dueSuffix: '（截止 {time}）',
+        remindSuffix: '（提醒 {time}）',
+        mdExportHeader: '# 记事本 · 导出\n\n导出时间：{stamp}\n\n{body}',
+        mdKindExport: '# 记事本 · {name}导出\n\n导出时间：{stamp}\n\n{body}',
+        emptyBody: '（空）',
+        mdFileName: '记事本-{name}-{date}.md',
+        mdKindFileName: '记事本-{name}-{date}.md',
+        exportedMarkdown: '已导出 Markdown',
+        exportFailed: '导出失败',
+        exportFailedMsg: '导出失败：{message}',
+        exportedAllJson: '已导出全部数据（JSON）',
+        backupFileName: '记事本-全部备份-{date}.json',
+        invalidFileFormat: '文件格式不正确',
+        importReadFailed: '导入文件无法读取',
+        importReadFailedMsg: '导入文件无法读取：{message}',
+        importedSummary: '已导入：记事 {notes} 条、待办 {todos} 条',
+        importFailed: '导入失败：{message}',
+        savedLocally: '已保存在本机',
+        panelLabel: '记事本',
+        panelTitle: '记事本',
+        subtitle: '灵感 · 下一步计划 · 待办',
+        collapse: '收起（回到对话）',
+        tabNotes: '记事',
+        tabTodos: '待办',
+        kindNote: '记事',
+        kindTodo: '待办',
+        searchNotesPlaceholder: '搜索记事…（Ctrl+K）',
+        searchTodosPlaceholder: '搜索待办…（Ctrl+K）',
+        all: '全部',
+        newNoteBtn: '新建记事',
+        newTodoBtn: '新建待办',
+        exportListTitle: '导出当前列表为 Markdown',
+        trash: '回收站',
+        backup: '备份',
+        backupTitle: '导出全部数据为 JSON 备份',
+        import: '导入',
+        importTitle: '从 JSON 备份导入（覆盖现有数据）',
+        showDone: '显示已完成待办',
+        emptyNoMatch: '没有匹配的条目',
+        emptyNoTag: '没有带 #{tag} 标签的条目',
+        emptyNotes: '还没有记事，点上面的按钮写第一条',
+        emptyTodosOpen: '没有未完成待办（可勾选「显示已完成待办」查看）',
+        emptyTodos: '还没有待办，点上面的按钮加一条',
+        importBackupTitle: '导入备份',
+        importConfirm: '备份里有记事 {notes} 条、待办 {todos} 条。导入会覆盖现有全部数据（包括回收站），确定吗？',
+        importing: '导入中…',
+        overwriteImport: '覆盖导入',
+        notifyTitle: '记事本提醒',
+        snoozedUntil: '已稍后提醒：{time}',
+        snoozeFailed: '稍后提醒失败：{message}',
+        remindAtTime: '提醒时间 {time}',
+        snooze10m: '10 分钟',
+        snooze1h: '1 小时',
+        snoozeTomorrow: '明天',
+        gotIt: '知道了',
+        writeSomething: '写点内容再保存',
+        savedToNotes: '已存入记事 ✓',
+        quickCapture: '快速记录',
+        quickPlaceholder: '想到什么就先记下来…\n支持 #标签、!高 / !低；存为待办时第一行会当作标题',
+        saveAsNote: '存为记事',
+        saveAsTodo: '存为待办',
+        noOpenTodos: '暂无未完成待办',
+        openTodo: '打开这条待办',
+        openNotebook: '打开记事本 →',
+        quickCaptureTitle: '快速记录（可拖动）',
+        noSelectionText: '没有选中可保存的文字',
+        savedToNotebook: '已存入记事本',
+        noMessageText: '这条消息没有可保存的文字',
+        saveSelectionTitle: '把选中的文字存到记事本',
+        saveToNotebook: '存到记事本',
+      },
+      en: {
+        loadFailed: 'Failed to load',
+        requestFailed: 'Request failed ({status})',
+        opFailed: 'Operation failed: {message}',
+        saveFailed: 'Save failed: {message}',
+        deleteFailed: 'Delete failed: {message}',
+        addFailed: 'Add failed: {message}',
+        untitledNote: 'Untitled note',
+        untitledTodo: 'Untitled todo',
+        justNow: 'just now',
+        minutesAgo: '{n} min ago',
+        hoursAgo: '{n} h ago',
+        yesterday: 'Yesterday',
+        today: 'Today',
+        tomorrow: 'Tomorrow',
+        todayAt: 'Today {hm}',
+        tomorrowAt: 'Tomorrow {hm}',
+        yesterdayAt: 'Yesterday {hm}',
+        groupOverdue: 'Overdue',
+        groupToday: 'Today',
+        groupFuture: 'Upcoming',
+        groupNone: 'No date',
+        groupDone: 'Done',
+        markDone: 'Mark as done',
+        markUndone: 'Mark as not done',
+        reminded: 'Reminded',
+        remindAt: 'Reminder',
+        priorityHighShort: 'High',
+        priorityLowShort: 'Low',
+        emptyTitle: 'Capture an idea first',
+        emptySub: 'Ideas, next steps and to-dos can all land here. Or just ask me to save it to the notebook for you.',
+        emptyTip: 'Tip: the floating quick-capture button in the bottom-right corner works anywhere.',
+        emptyNewNote: 'Write a note',
+        emptyNewTodo: 'Add a todo',
+        selectTextForSize: 'Select the text you want to resize first',
+        titlePlaceholder: 'Title (optional)',
+        pin: 'Pin',
+        unpin: 'Unpin',
+        delete: 'Delete',
+        confirmDelete: 'Confirm delete',
+        sizeSmall: 'Smaller text',
+        sizeNormal: 'Normal text',
+        sizeLarge: 'Larger text',
+        bold: 'Bold',
+        italic: 'Italic',
+        underline: 'Underline',
+        bulletList: 'Bulleted list',
+        orderedList: 'Numbered list',
+        listBulletLabel: '• List',
+        listOrderedLabel: '1. List',
+        notePlaceholder: 'Write down whatever comes to mind…',
+        tagsPlaceholderExample: 'Tags, comma-separated (e.g. idea, next)',
+        tagsPlaceholder: 'Tags, comma-separated',
+        updatedAt: 'Updated {time}',
+        updatedPrefix: 'Updated: {time}',
+        newNoteLabel: 'New note',
+        autosaveHint: 'Autosave · Ctrl+S to save now',
+        saving: 'Saving…',
+        editing: 'Editing…',
+        saved: 'Saved',
+        toTodo: 'Convert to todo',
+        movedToTrash: 'Moved to trash (restorable for 7 days)',
+        emptyNoteConvert: 'This note is empty',
+        todoTitlePlaceholder: 'Todo title',
+        todoNotePlaceholder: 'Details (optional)',
+        convertNotePlaceholder: 'Note (optional)',
+        dueDate: 'Due date',
+        remindTime: 'Remind at',
+        clear: 'Clear',
+        remindHint: 'A reminder pops up at the bottom-right when DSH is open.',
+        priority: 'Priority',
+        priorityLow: 'Low',
+        priorityNormal: 'Normal',
+        priorityHigh: 'High',
+        needTodoTitle: 'Write a todo title first',
+        addedToTodo: 'Added to todos',
+        addedToTodoCheck: 'Added to todos ✓',
+        cancel: 'Cancel',
+        adding: 'Adding…',
+        addTodo: 'Add todo',
+        copyContent: 'Copy content',
+        copyTitle: 'Copy title',
+        export: 'Export',
+        loadTrashFailed: 'Failed to load trash',
+        loadTrashFailedMsg: 'Failed to load trash: {message}',
+        restored: 'Restored',
+        restoreFailed: 'Restore failed: {message}',
+        trashEmptied: 'Trash emptied',
+        emptyTrashFailed: 'Empty failed: {message}',
+        trashMeta: '{kind} · deleted {time}',
+        restore: 'Restore',
+        trashTitle: 'Trash (kept 7 days)',
+        close: 'Close',
+        loading: 'Loading…',
+        trashEmpty: 'Trash is empty',
+        trashHint: 'Items older than 7 days are removed automatically',
+        confirmEmptyTrash: 'Confirm empty',
+        emptyTrash: 'Empty trash',
+        copied: 'Copied',
+        copyFailed: 'Copy failed',
+        tagsPrefix: 'Tags: {tags}',
+        dueSuffix: ' (due {time})',
+        remindSuffix: ' (remind {time})',
+        mdExportHeader: '# Notebook · Export\n\nExported: {stamp}\n\n{body}',
+        mdKindExport: '# Notebook · {name} export\n\nExported: {stamp}\n\n{body}',
+        emptyBody: '(empty)',
+        mdFileName: 'notebook-{name}-{date}.md',
+        mdKindFileName: 'notebook-{name}-{date}.md',
+        exportedMarkdown: 'Exported Markdown',
+        exportFailed: 'Export failed',
+        exportFailedMsg: 'Export failed: {message}',
+        exportedAllJson: 'Exported all data (JSON)',
+        backupFileName: 'notebook-backup-{date}.json',
+        invalidFileFormat: 'Invalid file format',
+        importReadFailed: 'Cannot read the import file',
+        importReadFailedMsg: 'Cannot read the import file: {message}',
+        importedSummary: 'Imported: {notes} notes, {todos} todos',
+        importFailed: 'Import failed: {message}',
+        savedLocally: 'Saved on this machine',
+        panelLabel: 'Notebook',
+        panelTitle: 'Notebook',
+        subtitle: 'Ideas · Next steps · Todos',
+        collapse: 'Collapse (back to chat)',
+        tabNotes: 'Notes',
+        tabTodos: 'Todos',
+        kindNote: 'Note',
+        kindTodo: 'Todo',
+        searchNotesPlaceholder: 'Search notes… (Ctrl+K)',
+        searchTodosPlaceholder: 'Search todos… (Ctrl+K)',
+        all: 'All',
+        newNoteBtn: 'New note',
+        newTodoBtn: 'New todo',
+        exportListTitle: 'Export current list as Markdown',
+        trash: 'Trash',
+        backup: 'Backup',
+        backupTitle: 'Export all data as JSON backup',
+        import: 'Import',
+        importTitle: 'Import from JSON backup (overwrites current data)',
+        showDone: 'Show completed todos',
+        emptyNoMatch: 'No matching items',
+        emptyNoTag: 'No items tagged #{tag}',
+        emptyNotes: 'No notes yet - use the button above to write the first one',
+        emptyTodosOpen: 'No open todos (check "Show completed todos" to see completed ones)',
+        emptyTodos: 'No todos yet - use the button above to add one',
+        importBackupTitle: 'Import backup',
+        importConfirm: 'This backup has {notes} notes and {todos} todos. Importing will overwrite all current data (including trash). Continue?',
+        importing: 'Importing…',
+        overwriteImport: 'Overwrite & import',
+        notifyTitle: 'Notebook reminder',
+        snoozedUntil: 'Snoozed until {time}',
+        snoozeFailed: 'Snooze failed: {message}',
+        remindAtTime: 'Reminder {time}',
+        snooze10m: '10 min',
+        snooze1h: '1 hour',
+        snoozeTomorrow: 'Tomorrow',
+        gotIt: 'Got it',
+        writeSomething: 'Write something first',
+        savedToNotes: 'Saved to notes ✓',
+        quickCapture: 'Quick capture',
+        quickPlaceholder: 'Jot down whatever comes to mind…\nSupports #tags, !high / !low; the first line becomes the title when saved as a todo',
+        saveAsNote: 'Save as note',
+        saveAsTodo: 'Save as todo',
+        noOpenTodos: 'No open todos',
+        openTodo: 'Open this todo',
+        openNotebook: 'Open notebook →',
+        quickCaptureTitle: 'Quick capture (draggable)',
+        noSelectionText: 'No text selected',
+        savedToNotebook: 'Saved to notebook',
+        noMessageText: 'This message has no text to save',
+        saveSelectionTitle: 'Save selected text to the notebook',
+        saveToNotebook: 'Save to notebook',
+      },
+    };
+    let activeLocale = 'zh';
+    const localeListeners = new Set();
+    let translate = (key, params) => {
+      const dict = MESSAGES[activeLocale] || MESSAGES.zh;
+      let text = dict[key] ?? MESSAGES.zh[key] ?? key;
+      if (params) text = text.replace(/\{(\w+)\}/g, (match, name) => (name in params ? String(params[name]) : match));
+      return text;
+    };
+    function tr(key, params) {
+      return translate(key, params);
+    }
+    function useLocaleReload() {
+      const [, setVersion] = useState(0);
+      useEffect(() => {
+        const listener = () => setVersion((v) => v + 1);
+        localeListeners.add(listener);
+        return () => {
+          localeListeners.delete(listener);
+        };
+      }, []);
+    }
+    function syncLocale(snapshot) {
+      let active = '';
+      if (typeof snapshot === 'string') active = snapshot;
+      else if (snapshot && typeof snapshot.active === 'string') active = snapshot.active;
+      if (active) activeLocale = String(active).toLowerCase().startsWith('zh') ? 'zh' : 'en';
+      for (const listener of [...localeListeners]) {
+        try {
+          listener();
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+
+    /* ------------------------------------------------------------ */
     /* store                                                         */
     /* ------------------------------------------------------------ */
 
@@ -66,12 +453,12 @@ window.__ModuleLoader__.load({
           try {
             const response = await fetch(`${API}/state`, { cache: 'no-store' });
             const data = await response.json();
-            if (!response.ok) throw new Error(data?.error || '读取失败');
+            if (!response.ok) throw new Error(data?.error || tr('loadFailed'));
             this.state = { notes: Array.isArray(data.notes) ? data.notes : [], todos: Array.isArray(data.todos) ? data.todos : [] };
             this.loaded = true;
             this.error = '';
           } catch (error) {
-            this.error = String(error?.message || error || '读取失败');
+            this.error = String(error?.message || error || tr('loadFailed'));
           } finally {
             this.loading = null;
             this.emit();
@@ -92,7 +479,7 @@ window.__ModuleLoader__.load({
         } catch {
           data = null;
         }
-        if (!response.ok) throw new Error(data?.error || `请求失败 (${response.status})`);
+        if (!response.ok) throw new Error(data?.error || tr('requestFailed', { status: response.status }));
         await this.load();
         return data;
       },
@@ -140,11 +527,11 @@ window.__ModuleLoader__.load({
       const title = (note.title || '').trim();
       if (title) return title;
       const line = firstLine(note.content);
-      return line ? (line.length > 40 ? `${line.slice(0, 40)}…` : line) : '无标题记事';
+      return line ? (line.length > 40 ? `${line.slice(0, 40)}…` : line) : tr('untitledNote');
     }
 
     function todoTitle(todo) {
-      return (todo.title || '').trim() || '未命名待办';
+      return (todo.title || '').trim() || tr('untitledTodo');
     }
 
     function parseTags(text) {
@@ -222,25 +609,36 @@ window.__ModuleLoader__.load({
       return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
     }
 
+    function fmtMonthDay(d) {
+      if (activeLocale === 'zh') return `${d.getMonth() + 1}月${d.getDate()}日`;
+      return `${MONTHS_EN[d.getMonth()]} ${d.getDate()}`;
+    }
+
+    function fmtFullDate(d) {
+      if (activeLocale === 'zh') return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+      return `${MONTHS_EN[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+    }
+
     function fmtTime(ts) {
       if (!ts) return '';
       const d = new Date(ts);
-      return `${d.getMonth() + 1}月${d.getDate()}日 ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+      const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+      return `${fmtMonthDay(d)} ${hm}`;
     }
 
     function fmtRel(ts) {
       if (!ts) return '';
       const diff = Date.now() - ts;
-      if (diff < 60000) return '刚刚';
-      if (diff < 3600000) return `${Math.floor(diff / 60000)} 分钟前`;
-      if (diff < 86400000) return `${Math.floor(diff / 3600000)} 小时前`;
+      if (diff < 60000) return tr('justNow');
+      if (diff < 3600000) return tr('minutesAgo', { n: Math.floor(diff / 60000) });
+      if (diff < 86400000) return tr('hoursAgo', { n: Math.floor(diff / 3600000) });
       const d = new Date(ts);
       const now = new Date();
       const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
       const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-      if (day === today - 86400000) return '昨天';
-      if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1}月${d.getDate()}日`;
-      return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+      if (day === today - 86400000) return tr('yesterday');
+      if (d.getFullYear() === now.getFullYear()) return fmtMonthDay(d);
+      return fmtFullDate(d);
     }
 
     function fmtDue(ts) {
@@ -248,11 +646,10 @@ window.__ModuleLoader__.load({
       const today = startOfDay(Date.now());
       const day = startOfDay(ts);
       const diff = Math.round((day - today) / 86400000);
-      if (diff === 0) return '今天';
-      if (diff === 1) return '明天';
-      if (diff === -1) return '昨天';
-      const d = new Date(ts);
-      return `${d.getMonth() + 1}月${d.getDate()}日`;
+      if (diff === 0) return tr('today');
+      if (diff === 1) return tr('tomorrow');
+      if (diff === -1) return tr('yesterday');
+      return fmtMonthDay(new Date(ts));
     }
 
     function fmtRemind(ts) {
@@ -262,10 +659,10 @@ window.__ModuleLoader__.load({
       const day = startOfDay(ts);
       const diff = Math.round((day - today) / 86400000);
       const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-      if (diff === 0) return `今天 ${hm}`;
-      if (diff === 1) return `明天 ${hm}`;
-      if (diff === -1) return `昨天 ${hm}`;
-      return `${d.getMonth() + 1}月${d.getDate()}日 ${hm}`;
+      if (diff === 0) return tr('todayAt', { hm });
+      if (diff === 1) return tr('tomorrowAt', { hm });
+      if (diff === -1) return tr('yesterdayAt', { hm });
+      return `${fmtMonthDay(d)} ${hm}`;
     }
 
     function dueClass(ts) {
@@ -393,11 +790,11 @@ window.__ModuleLoader__.load({
         else groups.future.push(todo);
       }
       const order = [
-        ['overdue', '逾期'],
-        ['today', '今天'],
-        ['future', '未来'],
-        ['none', '无日期'],
-        ['done', '已完成'],
+        ['overdue', tr('groupOverdue')],
+        ['today', tr('groupToday')],
+        ['future', tr('groupFuture')],
+        ['none', tr('groupNone')],
+        ['done', tr('groupDone')],
       ];
       return order.filter(([key]) => groups[key].length).map(([key, label]) => ({ key, label, items: groups[key] }));
     }
@@ -423,7 +820,7 @@ window.__ModuleLoader__.load({
       try {
         await store.mutate('PATCH', `/todos/${encodeURIComponent(todo.id)}`, { done: !todo.done });
       } catch (error) {
-        store.notify(`操作失败：${error.message}`);
+        store.notify(tr('opFailed', { message: error.message }));
       }
     }
 
@@ -744,7 +1141,7 @@ window.__ModuleLoader__.load({
             'button',
             {
               className: `fn-todo-check${todo.done ? ' done' : ''}`,
-              title: todo.done ? '标记为未完成' : '标记为完成',
+              title: todo.done ? tr('markUndone') : tr('markDone'),
               onClick: (event) => {
                 event.stopPropagation();
                 toggleTodo(todo);
@@ -758,14 +1155,14 @@ window.__ModuleLoader__.load({
           'div',
           { className: 'fn-item-meta' },
           todo.dueAt ? h('span', { className: `fn-due ${dueClass(todo.dueAt)}` }, h(CalendarIcon, { size: 11 }), ' ', due) : null,
-          todo.remindAt ? h('span', { className: 'fn-remind-tag', title: todo.reminded ? '已提醒' : '到点提醒' }, h(BellIcon, { size: 11 }), ' ', fmtRemind(todo.remindAt)) : null,
+          todo.remindAt ? h('span', { className: 'fn-remind-tag', title: todo.reminded ? tr('reminded') : tr('remindAt') }, h(BellIcon, { size: 11 }), ' ', fmtRemind(todo.remindAt)) : null,
           todo.priority !== 'normal'
             ? h('span', {
                 className: 'fn-dot',
                 style: { background: todo.priority === 'high' ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-state-idle-primary)' },
               })
             : null,
-          todo.priority !== 'normal' ? h('span', null, todo.priority === 'high' ? '高优先' : '低优先') : null,
+          todo.priority !== 'normal' ? h('span', null, todo.priority === 'high' ? tr('priorityHighShort') : tr('priorityLowShort')) : null,
           h('span', null, fmtRel(todo.createdAt)),
           tags.slice(0, 3).map((tag) => h('span', { key: tag, className: 'fn-tag' }, `#${tag}`)),
         ),
@@ -781,15 +1178,15 @@ window.__ModuleLoader__.load({
         'div',
         { className: 'fn-empty' },
         h('div', { className: 'fn-empty-art' }, h(NotebookIcon, { size: 34 })),
-        h('div', { className: 'fn-empty-title' }, '把灵感先记下来'),
-        h('div', { className: 'fn-empty-sub' }, '工作里冒出来的想法、下一步计划、待办，都可以先扔进来。也可以直接对我说「记到记事本」，我帮你保存。'),
+        h('div', { className: 'fn-empty-title' }, tr('emptyTitle')),
+        h('div', { className: 'fn-empty-sub' }, tr('emptySub')),
         h(
           'div',
           { className: 'fn-empty-actions' },
-          h('button', { className: 'fn-btn primary', onClick: onNewNote }, h(PlusIcon, { size: 14 }), '写一条记事'),
-          h('button', { className: 'fn-btn', onClick: onNewTodo }, h(PlusIcon, { size: 14 }), '加一个待办'),
+          h('button', { className: 'fn-btn primary', onClick: onNewNote }, h(PlusIcon, { size: 14 }), tr('emptyNewNote')),
+          h('button', { className: 'fn-btn', onClick: onNewTodo }, h(PlusIcon, { size: 14 }), tr('emptyNewTodo')),
         ),
-        h('div', { className: 'fn-empty-sub', style: { fontSize: 11.5, marginTop: 6 } }, '小提示：右下角有一个悬浮的快速记录按钮，任何时候都能随手记。'),
+        h('div', { className: 'fn-empty-sub', style: { fontSize: 11.5, marginTop: 6 } }, tr('emptyTip')),
       );
     }
 
@@ -849,7 +1246,7 @@ window.__ModuleLoader__.load({
         if (!el) return;
         const selection = window.getSelection();
         if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
-          store.notify('先选中要调整字号的文字');
+          store.notify(tr('selectTextForSize'));
           return;
         }
         try {
@@ -920,7 +1317,7 @@ window.__ModuleLoader__.load({
             if (mountedRef.current) setSavedAt(Date.now());
           }
         } catch (error) {
-          if (mountedRef.current) store.notify(`保存失败：${error.message}`);
+          if (mountedRef.current) store.notify(tr('saveFailed', { message: error.message }));
         } finally {
           savingRef.current = false;
           if (mountedRef.current) setBusy(false);
@@ -1003,17 +1400,17 @@ window.__ModuleLoader__.load({
         try {
           await store.mutate('DELETE', `/notes/${encodeURIComponent(idRef.current)}`);
           onDeleted();
-          store.notify('已移到回收站（7 天内可恢复）');
+          store.notify(tr('movedToTrash'));
         } catch (error) {
           deletedRef.current = false;
-          store.notify(`删除失败：${error.message}`);
+          store.notify(tr('deleteFailed', { message: error.message }));
         }
       }
 
       function openConvertWhole() {
         const text = content.trim();
         if (!text) {
-          store.notify('记事是空的，没法转待办');
+          store.notify(tr('emptyNoteConvert'));
           return;
         }
         const first = (title.trim() || firstLine(text)).slice(0, 120);
@@ -1037,7 +1434,7 @@ window.__ModuleLoader__.load({
           h('input', {
             className: 'fn-editor-title fn-grow',
             value: title,
-            placeholder: '标题（可留空）',
+            placeholder: tr('titlePlaceholder'),
             onChange: (event) => setTitle(event.target.value),
             spellCheck: false,
           }),
@@ -1045,7 +1442,7 @@ window.__ModuleLoader__.load({
             'button',
             {
               className: 'fn-icon-btn',
-              title: pinned ? '取消置顶' : '置顶',
+              title: pinned ? tr('unpin') : tr('pin'),
               onClick: () => setPinned((value) => !value),
               style: pinned ? { color: 'var(--dsw-alias-brand-primary)' } : undefined,
             },
@@ -1055,7 +1452,7 @@ window.__ModuleLoader__.load({
             'button',
             {
               className: 'fn-icon-btn',
-              title: '删除',
+              title: tr('delete'),
               onClick: remove,
               style: { color: confirmDel ? 'var(--dsw-alias-state-error-primary)' : undefined },
             },
@@ -1068,21 +1465,21 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'fn-format-bar' },
-            formatBtn('A-', '小号字', () => applySize('12px')),
-            formatBtn('A', '标准字号', () => applySize('15px')),
-            formatBtn('A+', '大号字', () => applySize('19px')),
+            formatBtn('A-', tr('sizeSmall'), () => applySize('12px')),
+            formatBtn('A', tr('sizeNormal'), () => applySize('15px')),
+            formatBtn('A+', tr('sizeLarge'), () => applySize('19px')),
             h('span', { className: 'fn-format-sep' }),
-            formatBtn('B', '加粗', () => exec('bold'), { fontWeight: 700 }),
-            formatBtn('I', '斜体', () => exec('italic'), { fontStyle: 'italic' }),
-            formatBtn('U', '下划线', () => exec('underline'), { textDecoration: 'underline' }),
+            formatBtn('B', tr('bold'), () => exec('bold'), { fontWeight: 700 }),
+            formatBtn('I', tr('italic'), () => exec('italic'), { fontStyle: 'italic' }),
+            formatBtn('U', tr('underline'), () => exec('underline'), { textDecoration: 'underline' }),
             h('span', { className: 'fn-format-sep' }),
-            formatBtn('• 列表', '项目符号列表', () => exec('insertUnorderedList')),
-            formatBtn('1. 列表', '编号列表', () => exec('insertOrderedList')),
+            formatBtn(tr('listBulletLabel'), tr('bulletList'), () => exec('insertUnorderedList')),
+            formatBtn(tr('listOrderedLabel'), tr('orderedList'), () => exec('insertOrderedList')),
           ),
           h(
             'div',
             { className: 'fn-editor-content-wrap' },
-            content.trim() === '' ? h('div', { className: 'fn-editor-placeholder' }, '想到什么就写下来…') : null,
+            content.trim() === '' ? h('div', { className: 'fn-editor-placeholder' }, tr('notePlaceholder')) : null,
             h('div', {
               ref: editorRef,
               className: 'fn-editor-content',
@@ -1101,7 +1498,7 @@ window.__ModuleLoader__.load({
             h('input', {
               className: 'fn-input fn-grow',
               value: tagsText,
-              placeholder: '标签，用逗号分隔（例如：灵感，下一步）',
+              placeholder: tr('tagsPlaceholderExample'),
               onChange: (event) => setTagsText(event.target.value),
               spellCheck: false,
             }),
@@ -1109,23 +1506,23 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'fn-meta-line' },
-            h('span', null, note ? `更新于 ${fmtTime(note.updatedAt)}` : '新记事'),
+            h('span', null, note ? tr('updatedAt', { time: fmtTime(note.updatedAt) }) : tr('newNoteLabel')),
             h('span', null, '·'),
-            h('span', null, '自动保存 · Ctrl+S 立即保存'),
+            h('span', null, tr('autosaveHint')),
             h('span', { style: { flex: 1 } }),
             busy
-              ? h('span', { className: 'fn-dirty' }, '保存中…')
+              ? h('span', { className: 'fn-dirty' }, tr('saving'))
               : dirty
-                ? h('span', { className: 'fn-dirty' }, '编辑中…')
+                ? h('span', { className: 'fn-dirty' }, tr('editing'))
                 : savedAt
-                  ? h('span', { className: 'fn-saved' }, '已保存')
+                  ? h('span', { className: 'fn-saved' }, tr('saved'))
                   : null,
           ),
           h(
             'div',
             { className: 'fn-field-row' },
-            h('button', { className: 'fn-btn', onClick: openConvertWhole, disabled: !content.trim() }, '转为待办'),
-            confirmDel ? h('button', { className: 'fn-btn danger', onClick: remove }, '确认删除') : null,
+            h('button', { className: 'fn-btn', onClick: openConvertWhole, disabled: !content.trim() }, tr('toTodo')),
+            confirmDel ? h('button', { className: 'fn-btn danger', onClick: remove }, tr('confirmDelete')) : null,
           ),
         ),
         selMenu
@@ -1153,7 +1550,7 @@ window.__ModuleLoader__.load({
                   },
                 },
                 h(PlusIcon, { size: 13 }),
-                '转为待办',
+                tr('toTodo'),
               ),
             )
           : null,
@@ -1241,7 +1638,7 @@ window.__ModuleLoader__.load({
             if (mountedRef.current) setSavedAt(Date.now());
           }
         } catch (error) {
-          if (mountedRef.current) store.notify(`保存失败：${error.message}`);
+          if (mountedRef.current) store.notify(tr('saveFailed', { message: error.message }));
         } finally {
           savingRef.current = false;
           if (mountedRef.current) setBusy(false);
@@ -1283,7 +1680,7 @@ window.__ModuleLoader__.load({
           await store.mutate('PATCH', `/todos/${encodeURIComponent(idRef.current)}`, { done: next });
         } catch (error) {
           setDone(!next);
-          store.notify(`操作失败：${error.message}`);
+          store.notify(tr('opFailed', { message: error.message }));
         }
       }
 
@@ -1302,10 +1699,10 @@ window.__ModuleLoader__.load({
         try {
           await store.mutate('DELETE', `/todos/${encodeURIComponent(idRef.current)}`);
           onDeleted();
-          store.notify('已移到回收站（7 天内可恢复）');
+          store.notify(tr('movedToTrash'));
         } catch (error) {
           deletedRef.current = false;
-          store.notify(`删除失败：${error.message}`);
+          store.notify(tr('deleteFailed', { message: error.message }));
         }
       }
 
@@ -1324,13 +1721,13 @@ window.__ModuleLoader__.load({
           { className: 'fn-editor-head' },
           h(
             'button',
-            { className: `fn-todo-check large${done ? ' done' : ''}`, title: done ? '标记为未完成' : '标记为完成', onClick: toggleDone },
+            { className: `fn-todo-check large${done ? ' done' : ''}`, title: done ? tr('markUndone') : tr('markDone'), onClick: toggleDone },
             done ? h(CheckIcon, { size: 13 }) : null,
           ),
           h('input', {
             className: `fn-editor-title fn-grow${done ? ' done' : ''}`,
             value: title,
-            placeholder: '待办标题',
+            placeholder: tr('todoTitlePlaceholder'),
             onChange: (event) => setTitle(event.target.value),
             spellCheck: false,
           }),
@@ -1338,7 +1735,7 @@ window.__ModuleLoader__.load({
             'button',
             {
               className: 'fn-icon-btn',
-              title: '删除',
+              title: tr('delete'),
               onClick: remove,
               style: { color: confirmDel ? 'var(--dsw-alias-state-error-primary)' : undefined },
             },
@@ -1350,32 +1747,32 @@ window.__ModuleLoader__.load({
           { className: 'fn-editor-body' },
           h('textarea', {
             value: note,
-            placeholder: '补充说明（可选）',
+            placeholder: tr('todoNotePlaceholder'),
             onChange: (event) => setNote(event.target.value),
             spellCheck: false,
           }),
           h(
             'div',
             { className: 'fn-field-row' },
-            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, '截止日期'),
+            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, tr('dueDate')),
             h('input', { className: 'fn-input', type: 'date', value: due, onChange: (event) => setDue(event.target.value) }),
-            due ? h('button', { className: 'fn-btn ghost', onClick: () => setDue('') }, '清除') : null,
+            due ? h('button', { className: 'fn-btn ghost', onClick: () => setDue('') }, tr('clear')) : null,
           ),
           h(
             'div',
             { className: 'fn-field-row' },
-            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, '提醒时间'),
+            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, tr('remindTime')),
             h('input', { className: 'fn-input', type: 'datetime-local', value: remind, onChange: (event) => setRemind(event.target.value) }),
-            remind ? h('button', { className: 'fn-btn ghost', onClick: () => setRemind('') }, '清除') : null,
+            remind ? h('button', { className: 'fn-btn ghost', onClick: () => setRemind('') }, tr('clear')) : null,
           ),
-          h('div', { className: 'fn-hint' }, '到点后会在窗口右下角弹出提醒（DSH 开着时才会响）。'),
+          h('div', { className: 'fn-hint' }, tr('remindHint')),
           h(
             'div',
             { className: 'fn-field-row' },
             h('input', {
               className: 'fn-input fn-grow',
               value: tagsText,
-              placeholder: '标签，用逗号分隔',
+              placeholder: tr('tagsPlaceholder'),
               onChange: (event) => setTagsText(event.target.value),
               spellCheck: false,
             }),
@@ -1383,27 +1780,27 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'fn-field-row' },
-            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, '优先级'),
+            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, tr('priority')),
             ['low', 'normal', 'high'].map((value) =>
               h(
                 'button',
                 { key: value, className: `fn-pill${priority === value ? ' active' : ''}`, onClick: () => setPriority(value) },
-                value === 'low' ? '低' : value === 'normal' ? '普通' : '高',
+                value === 'low' ? tr('priorityLow') : value === 'normal' ? tr('priorityNormal') : tr('priorityHigh'),
               ),
             ),
             h('span', { style: { flex: 1 } }),
             busy
-              ? h('span', { className: 'fn-dirty', style: { fontSize: 11 } }, '保存中…')
+              ? h('span', { className: 'fn-dirty', style: { fontSize: 11 } }, tr('saving'))
               : dirty
-                ? h('span', { className: 'fn-dirty', style: { fontSize: 11 } }, '编辑中…')
+                ? h('span', { className: 'fn-dirty', style: { fontSize: 11 } }, tr('editing'))
                 : savedAt
-                  ? h('span', { className: 'fn-saved', style: { fontSize: 11 } }, '已保存')
+                  ? h('span', { className: 'fn-saved', style: { fontSize: 11 } }, tr('saved'))
                   : null,
           ),
           h(
             'div',
             { className: 'fn-field-row' },
-            confirmDel ? h('button', { className: 'fn-btn danger', onClick: remove }, '确认删除') : null,
+            confirmDel ? h('button', { className: 'fn-btn danger', onClick: remove }, tr('confirmDelete')) : null,
           ),
         ),
       );
@@ -1430,7 +1827,7 @@ window.__ModuleLoader__.load({
         if (busy) return;
         const t = title.trim();
         if (!t) {
-          store.notify('先写待办标题');
+          store.notify(tr('needTodoTitle'));
           return;
         }
         setBusy(true);
@@ -1443,10 +1840,10 @@ window.__ModuleLoader__.load({
             priority,
             tags: parseTags(tagsText),
           });
-          store.notify('已加入待办');
+          store.notify(tr('addedToTodo'));
           onClose();
         } catch (error) {
-          store.notify(`添加失败：${error.message}`);
+          store.notify(tr('addFailed', { message: error.message }));
         } finally {
           setBusy(false);
         }
@@ -1466,35 +1863,35 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'fn-modal-head' },
-            h('span', null, '转为待办'),
-            h('button', { className: 'fn-icon-btn', title: '关闭', onClick: onClose }, h(CloseIcon, { size: 13 })),
+            h('span', null, tr('toTodo')),
+            h('button', { className: 'fn-icon-btn', title: tr('close'), onClick: onClose }, h(CloseIcon, { size: 13 })),
           ),
           h('input', {
             className: 'fn-input',
             value: title,
-            placeholder: '待办标题',
+            placeholder: tr('todoTitlePlaceholder'),
             onChange: (event) => setTitle(event.target.value),
             spellCheck: false,
           }),
           h('textarea', {
             value: note,
-            placeholder: '备注（可选）',
+            placeholder: tr('convertNotePlaceholder'),
             onChange: (event) => setNote(event.target.value),
             spellCheck: false,
           }),
           h(
             'div',
             { className: 'fn-field-row' },
-            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, '截止日期'),
+            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, tr('dueDate')),
             h('input', { className: 'fn-input', type: 'date', value: due, onChange: (event) => setDue(event.target.value) }),
-            due ? h('button', { className: 'fn-btn ghost', onClick: () => setDue('') }, '清除') : null,
+            due ? h('button', { className: 'fn-btn ghost', onClick: () => setDue('') }, tr('clear')) : null,
           ),
           h(
             'div',
             { className: 'fn-field-row' },
-            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, '提醒时间'),
+            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, tr('remindTime')),
             h('input', { className: 'fn-input', type: 'datetime-local', value: remind, onChange: (event) => setRemind(event.target.value) }),
-            remind ? h('button', { className: 'fn-btn ghost', onClick: () => setRemind('') }, '清除') : null,
+            remind ? h('button', { className: 'fn-btn ghost', onClick: () => setRemind('') }, tr('clear')) : null,
           ),
           h(
             'div',
@@ -1502,7 +1899,7 @@ window.__ModuleLoader__.load({
             h('input', {
               className: 'fn-input fn-grow',
               value: tagsText,
-              placeholder: '标签，用逗号分隔',
+              placeholder: tr('tagsPlaceholder'),
               onChange: (event) => setTagsText(event.target.value),
               spellCheck: false,
             }),
@@ -1510,12 +1907,12 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'fn-field-row' },
-            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, '优先级'),
+            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, tr('priority')),
             ['low', 'normal', 'high'].map((value) =>
               h(
                 'button',
                 { key: value, className: `fn-pill${priority === value ? ' active' : ''}`, onClick: () => setPriority(value) },
-                value === 'low' ? '低' : value === 'normal' ? '普通' : '高',
+                value === 'low' ? tr('priorityLow') : value === 'normal' ? tr('priorityNormal') : tr('priorityHigh'),
               ),
             ),
           ),
@@ -1523,8 +1920,8 @@ window.__ModuleLoader__.load({
             'div',
             { className: 'fn-field-row' },
             h('span', { style: { flex: 1 } }),
-            h('button', { className: 'fn-btn', onClick: onClose }, '取消'),
-            h('button', { className: 'fn-btn primary', onClick: submit, disabled: busy || !title.trim() }, busy ? '添加中…' : '加入待办'),
+            h('button', { className: 'fn-btn', onClick: onClose }, tr('cancel')),
+            h('button', { className: 'fn-btn primary', onClick: submit, disabled: busy || !title.trim() }, busy ? tr('adding') : tr('addTodo')),
           ),
         ),
       );
@@ -1538,15 +1935,15 @@ window.__ModuleLoader__.load({
       if (!menu || !item) return null;
       const entries = [];
       if (menu.kind === 'note') {
-        entries.push({ key: 'pin', label: item.pinned ? '取消置顶' : '置顶', icon: PinIcon, onClick: onTogglePin });
-        entries.push({ key: 'copy', label: '复制内容', icon: CopyIcon, onClick: onCopy });
-        entries.push({ key: 'export', label: '导出', icon: DownloadIcon, onClick: onExport });
-        entries.push({ key: 'delete', label: menu.confirm ? '确认删除' : '删除', icon: TrashIcon, danger: true, onClick: onDelete });
+        entries.push({ key: 'pin', label: item.pinned ? tr('unpin') : tr('pin'), icon: PinIcon, onClick: onTogglePin });
+        entries.push({ key: 'copy', label: tr('copyContent'), icon: CopyIcon, onClick: onCopy });
+        entries.push({ key: 'export', label: tr('export'), icon: DownloadIcon, onClick: onExport });
+        entries.push({ key: 'delete', label: menu.confirm ? tr('confirmDelete') : tr('delete'), icon: TrashIcon, danger: true, onClick: onDelete });
       } else {
-        entries.push({ key: 'done', label: item.done ? '标记为未完成' : '标记为完成', icon: CheckIcon, onClick: onToggleDone });
-        entries.push({ key: 'copy', label: '复制标题', icon: CopyIcon, onClick: onCopy });
-        entries.push({ key: 'export', label: '导出', icon: DownloadIcon, onClick: onExport });
-        entries.push({ key: 'delete', label: menu.confirm ? '确认删除' : '删除', icon: TrashIcon, danger: true, onClick: onDelete });
+        entries.push({ key: 'done', label: item.done ? tr('markUndone') : tr('markDone'), icon: CheckIcon, onClick: onToggleDone });
+        entries.push({ key: 'copy', label: tr('copyTitle'), icon: CopyIcon, onClick: onCopy });
+        entries.push({ key: 'export', label: tr('export'), icon: DownloadIcon, onClick: onExport });
+        entries.push({ key: 'delete', label: menu.confirm ? tr('confirmDelete') : tr('delete'), icon: TrashIcon, danger: true, onClick: onDelete });
       }
       const width = 170;
       const height = entries.length * 34 + 10;
@@ -1584,10 +1981,10 @@ window.__ModuleLoader__.load({
         try {
           const response = await fetch(`${API}/trash`, { cache: 'no-store' });
           const body = await response.json();
-          if (!response.ok) throw new Error(body?.error || '读取回收站失败');
+          if (!response.ok) throw new Error(body?.error || tr('loadTrashFailed'));
           setData({ notes: Array.isArray(body.notes) ? body.notes : [], todos: Array.isArray(body.todos) ? body.todos : [] });
         } catch (error) {
-          store.notify(`读取回收站失败：${error.message}`);
+        store.notify(tr('loadTrashFailedMsg', { message: error.message }));
           setData({ notes: [], todos: [] });
         }
       }
@@ -1606,10 +2003,10 @@ window.__ModuleLoader__.load({
         setBusy(true);
         try {
           await store.mutate('POST', '/trash/restore', { kind, id });
-          store.notify('已恢复');
+          store.notify(tr('restored'));
           await refresh();
         } catch (error) {
-          store.notify(`恢复失败：${error.message}`);
+        store.notify(tr('restoreFailed', { message: error.message }));
         } finally {
           setBusy(false);
         }
@@ -1625,10 +2022,10 @@ window.__ModuleLoader__.load({
         setBusy(true);
         try {
           await store.mutate('POST', '/trash/empty', {});
-          store.notify('回收站已清空');
+        store.notify(tr('trashEmptied'));
           await refresh();
         } catch (error) {
-          store.notify(`清空失败：${error.message}`);
+        store.notify(tr('emptyTrashFailed', { message: error.message }));
         } finally {
           setBusy(false);
           setConfirmEmpty(false);
@@ -1648,12 +2045,12 @@ window.__ModuleLoader__.load({
             'div',
             { className: 'fn-trash-body' },
             h('div', { className: 'fn-trash-title' }, title),
-            h('div', { className: 'fn-trash-meta' }, `${kind === 'note' ? '记事' : '待办'} · 删除于 ${fmtTime(item.deletedAt)}`),
+            h('div', { className: 'fn-trash-meta' }, tr('trashMeta', { kind: kind === 'note' ? tr('kindNote') : tr('kindTodo'), time: fmtTime(item.deletedAt) })),
           ),
           h(
             'button',
             { className: 'fn-btn ghost', style: { height: 26, padding: '0 8px', fontSize: 11.5 }, disabled: busy, onClick: () => restore(kind, item.id) },
-            '恢复',
+            tr('restore'),
           ),
         );
       }
@@ -1672,20 +2069,20 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'fn-modal-head' },
-            h('span', null, '回收站（保留 7 天）'),
-            h('button', { className: 'fn-icon-btn', title: '关闭', onClick: onClose }, h(CloseIcon, { size: 13 })),
+            h('span', null, tr('trashTitle')),
+            h('button', { className: 'fn-icon-btn', title: tr('close'), onClick: onClose }, h(CloseIcon, { size: 13 })),
           ),
           data === null
-            ? h('div', { className: 'fn-trash-empty' }, '正在读取…')
+            ? h('div', { className: 'fn-trash-empty' }, tr('loading'))
             : total === 0
-              ? h('div', { className: 'fn-trash-empty' }, '回收站是空的')
+              ? h('div', { className: 'fn-trash-empty' }, tr('trashEmpty'))
               : h('div', null, notes.map((item) => row('note', item)), todos.map((item) => row('todo', item))),
           h(
             'div',
             { className: 'fn-field-row' },
-            h('span', { className: 'fn-hint', style: { flex: 1 } }, '超过 7 天的条目会自动清除'),
-            h('button', { className: 'fn-btn', onClick: onClose }, '关闭'),
-            h('button', { className: 'fn-btn danger', onClick: empty, disabled: busy || total === 0 }, confirmEmpty ? '确认清空' : '清空回收站'),
+            h('span', { className: 'fn-hint', style: { flex: 1 } }, tr('trashHint')),
+            h('button', { className: 'fn-btn', onClick: onClose }, tr('close')),
+            h('button', { className: 'fn-btn danger', onClick: empty, disabled: busy || total === 0 }, confirmEmpty ? tr('confirmEmptyTrash') : tr('emptyTrash')),
           ),
         ),
       );
@@ -1693,6 +2090,7 @@ window.__ModuleLoader__.load({
 
     function NotebookPage({ onClose }) {
       const snap = useStore();
+      useLocaleReload();
       const [tab, setTab] = useState('notes');
       const [query, setQuery] = useState('');
       const [tagFilter, setTagFilter] = useState(null);
@@ -1812,7 +2210,7 @@ window.__ModuleLoader__.load({
           await store.mutate('PATCH', `/notes/${encodeURIComponent(note.id)}`, { pinned: !note.pinned });
           setMenu(null);
         } catch (error) {
-          store.notify(`操作失败：${error.message}`);
+          store.notify(tr('opFailed', { message: error.message }));
         }
       }
 
@@ -1821,7 +2219,7 @@ window.__ModuleLoader__.load({
           await store.mutate('PATCH', `/todos/${encodeURIComponent(todo.id)}`, { done: !todo.done });
           setMenu(null);
         } catch (error) {
-          store.notify(`操作失败：${error.message}`);
+          store.notify(tr('opFailed', { message: error.message }));
         }
       }
 
@@ -1833,7 +2231,7 @@ window.__ModuleLoader__.load({
           } else {
             throw new Error('no clipboard');
           }
-          store.notify('已复制');
+          store.notify(tr('copied'));
         } catch {
           try {
             const ta = document.createElement('textarea');
@@ -1844,9 +2242,9 @@ window.__ModuleLoader__.load({
             ta.select();
             document.execCommand('copy');
             ta.remove();
-            store.notify('已复制');
+            store.notify(tr('copied'));
           } catch {
-            store.notify('复制失败');
+            store.notify(tr('copyFailed'));
           }
         }
         setMenu(null);
@@ -1859,24 +2257,24 @@ window.__ModuleLoader__.load({
         if (kind === 'note') {
           name = noteTitle(item);
           const meta = [];
-          if ((item.tags || []).length) meta.push(`标签：${item.tags.map((t) => `#${t}`).join(' ')}`);
-          meta.push(`更新：${fmtTime(item.updatedAt)}`);
+          if ((item.tags || []).length) meta.push(tr('tagsPrefix', { tags: item.tags.map((t) => `#${t}`).join(' ') }));
+          meta.push(tr('updatedPrefix', { time: fmtTime(item.updatedAt) }));
           const text = item.contentHtml ? htmlToMarkdown(item.contentHtml) : item.content || '';
           body = `## ${noteTitle(item)}\n\n> ${meta.join(' · ')}\n\n${text}\n`;
         } else {
           name = todoTitle(item);
           const bits = [`- [${item.done ? 'x' : ' '}] ${todoTitle(item)}`];
-          if (item.dueAt) bits.push(`（截止 ${fmtTime(item.dueAt)}）`);
-          if (item.remindAt) bits.push(`（提醒 ${fmtTime(item.remindAt)}）`);
+          if (item.dueAt) bits.push(tr('dueSuffix', { time: fmtTime(item.dueAt) }));
+          if (item.remindAt) bits.push(tr('remindSuffix', { time: fmtTime(item.remindAt) }));
           if ((item.tags || []).length) bits.push(item.tags.map((x) => `#${x}`).join(' '));
           let line = bits.join(' ');
           if (item.note) line += `\n  ${String(item.note).replace(/\n/g, '\n  ')}`;
           body = `${line}\n`;
         }
-        const text = `# 记事本 · 导出\n\n导出时间：${stamp}\n\n${body}`;
-        const safeName = String(name).replace(/[\\/:*?"<>|]/g, '_').slice(0, 40) || '导出';
-        downloadMarkdown(`记事本-${safeName}-${new Date().toISOString().slice(0, 10)}.md`, text);
-        store.notify('已导出 Markdown');
+        const text = tr('mdExportHeader', { stamp, body });
+        const safeName = String(name).replace(/[\\/:*?"<>|]/g, '_').slice(0, 40) || tr('export');
+        downloadMarkdown(tr('mdFileName', { name: safeName, date: new Date().toISOString().slice(0, 10) }), text);
+        store.notify(tr('exportedMarkdown'));
         setMenu(null);
       }
 
@@ -1886,9 +2284,9 @@ window.__ModuleLoader__.load({
           await store.mutate('DELETE', kind === 'note' ? `/notes/${encodeURIComponent(item.id)}` : `/todos/${encodeURIComponent(item.id)}`);
           if (sel && sel.kind === kind && sel.id === item.id) setSel(null);
           setMenu(null);
-          store.notify('已移到回收站（7 天内可恢复）');
+          store.notify(tr('movedToTrash'));
         } catch (error) {
-          store.notify(`删除失败：${error.message}`);
+          store.notify(tr('deleteFailed', { message: error.message }));
         }
       }
 
@@ -1919,23 +2317,23 @@ window.__ModuleLoader__.load({
         let body = '';
         let name = '';
         if (tab === 'notes') {
-          name = '记事';
+          name = tr('kindNote');
           body = visibleNotes
             .map((n) => {
               const meta = [];
-              if ((n.tags || []).length) meta.push(`标签：${n.tags.map((t) => `#${t}`).join(' ')}`);
-              meta.push(`更新：${fmtTime(n.updatedAt)}`);
+              if ((n.tags || []).length) meta.push(tr('tagsPrefix', { tags: n.tags.map((t) => `#${t}`).join(' ') }));
+              meta.push(tr('updatedPrefix', { time: fmtTime(n.updatedAt) }));
               const bodyText = n.contentHtml ? htmlToMarkdown(n.contentHtml) : n.content || '';
               return `## ${noteTitle(n)}\n\n> ${meta.join(' · ')}\n\n${bodyText}\n`;
             })
             .join('\n---\n\n');
         } else {
-          name = '待办';
+          name = tr('kindTodo');
           body = visibleTodos
             .map((t) => {
               const bits = [`- [${t.done ? 'x' : ' '}] ${todoTitle(t)}`];
-              if (t.dueAt) bits.push(`（截止 ${fmtTime(t.dueAt)}）`);
-              if (t.remindAt) bits.push(`（提醒 ${fmtTime(t.remindAt)}）`);
+              if (t.dueAt) bits.push(tr('dueSuffix', { time: fmtTime(t.dueAt) }));
+              if (t.remindAt) bits.push(tr('remindSuffix', { time: fmtTime(t.remindAt) }));
               if ((t.tags || []).length) bits.push(t.tags.map((x) => `#${x}`).join(' '));
               let line = bits.join(' ');
               if (t.note) line += `\n  ${String(t.note).replace(/\n/g, '\n  ')}`;
@@ -1943,24 +2341,24 @@ window.__ModuleLoader__.load({
             })
             .join('\n');
         }
-        const text = `# 记事本 · ${name}导出\n\n导出时间：${stamp}\n\n${body || '（空）'}\n`;
-        const ok = downloadMarkdown(`记事本-${name}-${new Date().toISOString().slice(0, 10)}.md`, text);
-        store.notify(ok ? '已导出 Markdown' : '导出失败');
+        const text = tr('mdKindExport', { name, stamp, body: body || tr('emptyBody') });
+        const ok = downloadMarkdown(tr('mdKindFileName', { name, date: new Date().toISOString().slice(0, 10) }), text);
+        store.notify(ok ? tr('exportedMarkdown') : tr('exportFailed'));
       }
 
       async function exportAllJson() {
         try {
           const response = await fetch(`${API}/export`, { cache: 'no-store' });
           const data = await response.json();
-          if (!response.ok) throw new Error(data?.error || '导出失败');
+          if (!response.ok) throw new Error(data?.error || tr('exportFailed'));
           const ok = downloadText(
-            `记事本-全部备份-${new Date().toISOString().slice(0, 10)}.json`,
+            tr('backupFileName', { date: new Date().toISOString().slice(0, 10) }),
             JSON.stringify(data, null, 2),
             'application/json;charset=utf-8',
           );
-          store.notify(ok ? '已导出全部数据（JSON）' : '导出失败');
+          store.notify(ok ? tr('exportedAllJson') : tr('exportFailed'));
         } catch (error) {
-          store.notify(`导出失败：${error.message}`);
+          store.notify(tr('exportFailedMsg', { message: error.message }));
         }
       }
 
@@ -1972,13 +2370,13 @@ window.__ModuleLoader__.load({
         reader.onload = () => {
           try {
             const data = JSON.parse(String(reader.result || ''));
-            if (!data || typeof data !== 'object' || (!Array.isArray(data.notes) && !Array.isArray(data.todos))) throw new Error('文件格式不正确');
+            if (!data || typeof data !== 'object' || (!Array.isArray(data.notes) && !Array.isArray(data.todos))) throw new Error(tr('invalidFileFormat'));
             setPendingImport(data);
           } catch (error) {
-            store.notify(`导入文件无法读取：${error.message}`);
+            store.notify(tr('importReadFailedMsg', { message: error.message }));
           }
         };
-        reader.onerror = () => store.notify('导入文件无法读取');
+        reader.onerror = () => store.notify(tr('importReadFailed'));
         reader.readAsText(file);
       }
 
@@ -1990,15 +2388,15 @@ window.__ModuleLoader__.load({
           const result = await store.mutate('POST', '/import', pendingImport);
           setPendingImport(null);
           setSel(null);
-          store.notify(`已导入：记事 ${result?.notes ?? 0} 条、待办 ${result?.todos ?? 0} 条`);
+          store.notify(tr('importedSummary', { notes: result?.notes ?? 0, todos: result?.todos ?? 0 }));
         } catch (error) {
-          store.notify(`导入失败：${error.message}`);
+          store.notify(tr('importFailed', { message: error.message }));
         } finally {
           setImporting(false);
         }
       }
 
-      const footerText = store.notice || (store.loaded ? '已保存在本机' : store.error ? '读取失败' : '正在读取…');
+      const footerText = store.notice || (store.loaded ? tr('savedLocally') : store.error ? tr('loadFailed') : tr('loading'));
 
       return h(
         'div',
@@ -2016,12 +2414,12 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { style: { minWidth: 0 } },
-                h('div', { className: 'fn-title' }, '记事本'),
-                h('div', { className: 'fn-sub' }, '灵感 · 下一步计划 · 待办'),
+                h('div', { className: 'fn-title' }, tr('panelTitle')),
+                h('div', { className: 'fn-sub' }, tr('subtitle')),
               ),
             ),
             onClose
-              ? h('button', { className: 'fn-icon-btn', title: '收起（回到对话）', onClick: onClose }, h(CloseIcon, { size: 15 }))
+              ? h('button', { className: 'fn-icon-btn', title: tr('collapse'), onClick: onClose }, h(CloseIcon, { size: 15 }))
               : null,
           ),
           h(
@@ -2030,13 +2428,13 @@ window.__ModuleLoader__.load({
             h(
               'button',
               { className: `fn-tab${tab === 'notes' ? ' active' : ''}`, role: 'tab', onClick: () => switchTab('notes') },
-              '记事',
+              tr('tabNotes'),
               h('span', { className: 'fn-count' }, String(snap.notes.length)),
             ),
             h(
               'button',
               { className: `fn-tab${tab === 'todos' ? ' active' : ''}`, role: 'tab', onClick: () => switchTab('todos') },
-              '待办',
+              tr('tabTodos'),
               h('span', { className: 'fn-count' }, String(openCount)),
             ),
           ),
@@ -2047,7 +2445,7 @@ window.__ModuleLoader__.load({
             h('input', {
               type: 'search',
               value: query,
-              placeholder: tab === 'notes' ? '搜索记事…（Ctrl+K）' : '搜索待办…（Ctrl+K）',
+              placeholder: tab === 'notes' ? tr('searchNotesPlaceholder') : tr('searchTodosPlaceholder'),
               onChange: (event) => setQuery(event.target.value),
               spellCheck: false,
               ref: searchRef,
@@ -2060,7 +2458,7 @@ window.__ModuleLoader__.load({
                 h(
                   'button',
                   { className: `fn-chip${!tagFilter ? ' active' : ''}`, onClick: () => setTagFilter(null) },
-                  '全部',
+                  tr('all'),
                 ),
                 allTags.map((tag) =>
                   h(
@@ -2078,23 +2476,23 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'fn-toolbar' },
-            h('button', { className: 'fn-btn primary fn-new', onClick: startNew }, h(PlusIcon, { size: 14 }), tab === 'notes' ? '新建记事' : '新建待办'),
+            h('button', { className: 'fn-btn primary fn-new', onClick: startNew }, h(PlusIcon, { size: 14 }), tab === 'notes' ? tr('newNoteBtn') : tr('newTodoBtn')),
             h(
               'button',
-              { className: 'fn-btn', title: '导出当前列表为 Markdown', onClick: exportMarkdown, disabled: list.length === 0 },
+              { className: 'fn-btn', title: tr('exportListTitle'), onClick: exportMarkdown, disabled: list.length === 0 },
               h(DownloadIcon, { size: 14 }),
-              '导出',
+              tr('export'),
             ),
           ),
           h(
             'div',
             { className: 'fn-toolbar fn-toolbar-sub' },
-            h('button', { className: 'fn-btn ghost', title: '回收站（保留 7 天）', onClick: () => setTrashOpen(true) }, h(TrashIcon, { size: 13 }), '回收站'),
-            h('button', { className: 'fn-btn ghost', title: '导出全部数据为 JSON 备份', onClick: exportAllJson }, h(DownloadIcon, { size: 13 }), '备份'),
+            h('button', { className: 'fn-btn ghost', title: tr('trashTitle'), onClick: () => setTrashOpen(true) }, h(TrashIcon, { size: 13 }), tr('trash')),
+            h('button', { className: 'fn-btn ghost', title: tr('backupTitle'), onClick: exportAllJson }, h(DownloadIcon, { size: 13 }), tr('backup')),
             h(
               'button',
-              { className: 'fn-btn ghost', title: '从 JSON 备份导入（覆盖现有数据）', onClick: () => fileRef.current && fileRef.current.click() },
-              '导入',
+              { className: 'fn-btn ghost', title: tr('importTitle'), onClick: () => fileRef.current && fileRef.current.click() },
+              tr('import'),
             ),
             h('input', { type: 'file', accept: '.json,application/json', ref: fileRef, style: { display: 'none' }, onChange: onPickImport }),
           ),
@@ -2103,7 +2501,7 @@ window.__ModuleLoader__.load({
                 'label',
                 { className: 'fn-check-line' },
                 h('input', { type: 'checkbox', checked: showDone, onChange: (event) => setShowDone(event.target.checked) }),
-                '显示已完成待办',
+                tr('showDone'),
               )
             : null,
           h(
@@ -2115,14 +2513,14 @@ window.__ModuleLoader__.load({
                   { className: 'fn-empty-list' },
                   h(NotebookIcon, { size: 26 }),
                   q
-                    ? '没有匹配的条目'
+                    ? tr('emptyNoMatch')
                     : tagFilter
-                      ? `没有带 #${tagFilter} 标签的条目`
+                      ? tr('emptyNoTag', { tag: tagFilter })
                       : tab === 'notes'
-                        ? '还没有记事，点上面的按钮写第一条'
+                        ? tr('emptyNotes')
                         : todos.some((item) => item.done) && !showDone
-                          ? '没有未完成待办（可勾选「显示已完成待办」查看）'
-                          : '还没有待办，点上面的按钮加一条',
+                          ? tr('emptyTodosOpen')
+                          : tr('emptyTodos'),
                 )
               : tab === 'notes'
                 ? list.map((item) =>
@@ -2221,20 +2619,20 @@ window.__ModuleLoader__.load({
                 h(
                   'div',
                   { className: 'fn-modal-head' },
-                  h('span', null, '导入备份'),
-                  h('button', { className: 'fn-icon-btn', title: '关闭', onClick: () => setPendingImport(null) }, h(CloseIcon, { size: 13 })),
+                  h('span', null, tr('importBackupTitle')),
+                  h('button', { className: 'fn-icon-btn', title: tr('close'), onClick: () => setPendingImport(null) }, h(CloseIcon, { size: 13 })),
                 ),
                 h(
                   'div',
                   { className: 'fn-hint' },
-                  `备份里有记事 ${Array.isArray(pendingImport.notes) ? pendingImport.notes.length : 0} 条、待办 ${Array.isArray(pendingImport.todos) ? pendingImport.todos.length : 0} 条。导入会覆盖现有全部数据（包括回收站），确定吗？`,
+                  tr('importConfirm', { notes: Array.isArray(pendingImport.notes) ? pendingImport.notes.length : 0, todos: Array.isArray(pendingImport.todos) ? pendingImport.todos.length : 0 }),
                 ),
                 h(
                   'div',
                   { className: 'fn-field-row' },
                   h('span', { style: { flex: 1 } }),
-                  h('button', { className: 'fn-btn', onClick: () => setPendingImport(null) }, '取消'),
-                  h('button', { className: 'fn-btn primary', onClick: confirmImport, disabled: importing }, importing ? '导入中…' : '覆盖导入'),
+                  h('button', { className: 'fn-btn', onClick: () => setPendingImport(null) }, tr('cancel')),
+                  h('button', { className: 'fn-btn primary', onClick: confirmImport, disabled: importing }, importing ? tr('importing') : tr('overwriteImport')),
                 ),
               ),
             )
@@ -2256,6 +2654,7 @@ window.__ModuleLoader__.load({
     }
 
     function QuickDock({ onOpenPanel, onOpenTodo }) {
+      useLocaleReload();
       const [open, setOpen] = useState(false);
       const [dockTab, setDockTab] = useState('capture');
       const [text, setText] = useState('');
@@ -2327,7 +2726,7 @@ window.__ModuleLoader__.load({
               setToasts((prev) => (prev.some((x) => x.id === t.id) ? prev : [...prev, { id: t.id, title: todoTitle(t), note: t.note || '', at: t.remindAt }]));
               try {
                 if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-                  new Notification('记事本提醒', { body: `${todoTitle(t)}${t.note ? ' — ' + t.note : ''}` });
+                  new Notification(tr('notifyTitle'), { body: `${todoTitle(t)}${t.note ? ' — ' + t.note : ''}` });
                 }
               } catch {
                 /* ignore */
@@ -2411,9 +2810,9 @@ window.__ModuleLoader__.load({
         try {
           await store.mutate('PATCH', `/todos/${encodeURIComponent(todoId)}`, { snoozedUntil: until, reminded: false });
           setToasts((prev) => prev.filter((x) => x.id !== todoId));
-          store.notify(`已稍后提醒：${fmtRemind(until)}`);
+          store.notify(tr('snoozedUntil', { time: fmtRemind(until) }));
         } catch (error) {
-          store.notify(`稍后提醒失败：${error.message}`);
+          store.notify(tr('snoozeFailed', { message: error.message }));
         }
       }
 
@@ -2423,25 +2822,25 @@ window.__ModuleLoader__.load({
         const parsed = parseQuick(raw);
         const content = parsed.text.trim();
         if (!content) {
-          setFlash('写点内容再保存');
+          setFlash(tr('writeSomething'));
           return;
         }
         setBusy(true);
         try {
           if (kind === 'note') {
             await store.mutate('POST', '/notes', { title: '', content, tags: parsed.tags });
-            setFlash('已存入记事 ✓');
+            setFlash(tr('savedToNotes'));
           } else {
             const lines = content.split('\n');
             const title = lines[0].trim().slice(0, 120) || content.slice(0, 120);
             const rest = lines.slice(1).join('\n').trim();
             await store.mutate('POST', '/todos', { title, note: rest, dueAt: null, priority: parsed.priority || 'normal', tags: parsed.tags });
-            setFlash('已加入待办 ✓');
+            setFlash(tr('addedToTodoCheck'));
           }
           setText('');
           setTimeout(() => setFlash(''), 1800);
         } catch (error) {
-          setFlash(`保存失败：${error.message}`);
+          setFlash(tr('saveFailed', { message: error.message }));
         } finally {
           setBusy(false);
         }
@@ -2466,9 +2865,9 @@ window.__ModuleLoader__.load({
                   'div',
                   { className: 'fn-dock-head-title' },
                   h('div', { className: 'fn-dock-head-icon' }, h(PencilIcon, { size: 14 })),
-                  h('span', null, '记事本'),
+                  h('span', null, tr('panelTitle')),
                 ),
-                h('button', { className: 'fn-icon-btn', title: '关闭', onClick: () => setOpen(false) }, h(CloseIcon, { size: 13 })),
+                h('button', { className: 'fn-icon-btn', title: tr('close'), onClick: () => setOpen(false) }, h(CloseIcon, { size: 13 })),
               ),
               h(
                 'div',
@@ -2476,12 +2875,12 @@ window.__ModuleLoader__.load({
                 h(
                   'button',
                   { className: `fn-tab${dockTab === 'capture' ? ' active' : ''}`, role: 'tab', onClick: () => setDockTab('capture') },
-                  '快速记录',
+                  tr('quickCapture'),
                 ),
                 h(
                   'button',
                   { className: `fn-tab${dockTab === 'todos' ? ' active' : ''}`, role: 'tab', onClick: () => setDockTab('todos') },
-                  '待办',
+                  tr('tabTodos'),
                   h('span', { className: 'fn-count' }, String(openTodos.length)),
                 ),
               ),
@@ -2491,7 +2890,7 @@ window.__ModuleLoader__.load({
                       key: 'ta',
                       ref: taRef,
                       value: text,
-                      placeholder: '想到什么就先记下来…\n支持 #标签、!高 / !低；存为待办时第一行会当作标题',
+                      placeholder: tr('quickPlaceholder'),
                       onChange: (event) => setText(event.target.value),
                       onKeyDown: (event) => {
                         if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
@@ -2503,15 +2902,15 @@ window.__ModuleLoader__.load({
                     h(
                       'div',
                       { key: 'actions', className: 'fn-dock-actions' },
-                      h('button', { className: 'fn-btn primary', onClick: () => save('note'), disabled: busy || !text.trim() }, '存为记事'),
-                      h('button', { className: 'fn-btn', onClick: () => save('todo'), disabled: busy || !text.trim() }, '存为待办'),
+                      h('button', { className: 'fn-btn primary', onClick: () => save('note'), disabled: busy || !text.trim() }, tr('saveAsNote')),
+                      h('button', { className: 'fn-btn', onClick: () => save('todo'), disabled: busy || !text.trim() }, tr('saveAsTodo')),
                     ),
                   ]
                 : h(
                     'div',
                     { className: 'fn-dock-todos' },
                     openTodos.length === 0
-                      ? h('div', { className: 'fn-dock-empty' }, '暂无未完成待办')
+                      ? h('div', { className: 'fn-dock-empty' }, tr('noOpenTodos'))
                       : openTodos.map((todo) =>
                           h(
                             'div',
@@ -2520,7 +2919,7 @@ window.__ModuleLoader__.load({
                               'button',
                               {
                                 className: 'fn-todo-check',
-                                title: '标记为完成',
+                                title: tr('markDone'),
                                 onClick: (event) => {
                                   event.stopPropagation();
                                   toggleTodo(todo);
@@ -2532,7 +2931,7 @@ window.__ModuleLoader__.load({
                               'button',
                               {
                                 className: 'fn-dock-todo-body',
-                                title: '打开这条待办',
+                                title: tr('openTodo'),
                                 onClick: () => {
                                   if (onOpenTodo) onOpenTodo(todo.id);
                                 },
@@ -2549,7 +2948,7 @@ window.__ModuleLoader__.load({
                                       style: { background: todo.priority === 'high' ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-state-idle-primary)' },
                                     })
                                   : null,
-                                todo.priority !== 'normal' ? h('span', null, todo.priority === 'high' ? '高优先' : '低优先') : null,
+                                todo.priority !== 'normal' ? h('span', null, todo.priority === 'high' ? tr('priorityHighShort') : tr('priorityLowShort')) : null,
                               ),
                             ),
                           ),
@@ -2560,7 +2959,7 @@ window.__ModuleLoader__.load({
                 { className: 'fn-dock-flash' },
                 flash || null,
                 onOpenPanel
-                  ? h('button', { className: 'fn-btn ghost', style: { height: 24, padding: '0 8px' }, onClick: onOpenPanel }, '打开记事本 →')
+                  ? h('button', { className: 'fn-btn ghost', style: { height: 24, padding: '0 8px' }, onClick: onOpenPanel }, tr('openNotebook'))
                   : null,
               ),
             )
@@ -2570,7 +2969,7 @@ window.__ModuleLoader__.load({
           {
             className: 'fn-dock-btn',
             style: { left: `${pos.x}px`, top: `${pos.y}px` },
-            title: '快速记录（可拖动）',
+            title: tr('quickCaptureTitle'),
             onPointerDown,
             onPointerMove,
             onPointerUp,
@@ -2597,20 +2996,20 @@ window.__ModuleLoader__.load({
                 { className: 'fn-toast-body' },
                 h('div', { className: 'fn-toast-title' }, t.title),
                 t.note ? h('div', { className: 'fn-toast-sub' }, t.note) : null,
-                h('div', { className: 'fn-toast-sub' }, `提醒时间 ${fmtRemind(t.at)}`),
+                h('div', { className: 'fn-toast-sub' }, tr('remindAtTime', { time: fmtRemind(t.at) })),
                 h(
                   'div',
                   { className: 'fn-toast-actions' },
-                  h('button', { className: 'fn-btn ghost', onClick: () => snooze(t.id, '10m') }, '10 分钟'),
-                  h('button', { className: 'fn-btn ghost', onClick: () => snooze(t.id, '1h') }, '1 小时'),
-                  h('button', { className: 'fn-btn ghost', onClick: () => snooze(t.id, 'tomorrow') }, '明天'),
+                  h('button', { className: 'fn-btn ghost', onClick: () => snooze(t.id, '10m') }, tr('snooze10m')),
+                  h('button', { className: 'fn-btn ghost', onClick: () => snooze(t.id, '1h') }, tr('snooze1h')),
+                  h('button', { className: 'fn-btn ghost', onClick: () => snooze(t.id, 'tomorrow') }, tr('snoozeTomorrow')),
                 ),
               ),
               h(
                 'button',
                 {
                   className: 'fn-icon-btn',
-                  title: '知道了',
+                  title: tr('gotIt'),
                   onClick: () => setToasts((prev) => prev.filter((x) => x.id !== t.id)),
                 },
                 h(CloseIcon, { size: 13 }),
@@ -2626,6 +3025,7 @@ window.__ModuleLoader__.load({
     /* ------------------------------------------------------------ */
 
     function ChatSelectionAction({ readText, clearSelection, dismiss }) {
+      useLocaleReload();
       const [busy, setBusy] = useState(false);
 
       async function save() {
@@ -2633,13 +3033,13 @@ window.__ModuleLoader__.load({
         const text = readText ? readText() : '';
         const content = String(text || '').trim();
         if (!content) {
-          store.notify('没有选中可保存的文字');
+          store.notify(tr('noSelectionText'));
           return;
         }
         setBusy(true);
         try {
           await store.mutate('POST', '/notes', { title: '', content, tags: [] });
-          store.notify('已存入记事本');
+          store.notify(tr('savedToNotebook'));
           try {
             if (clearSelection) clearSelection();
           } catch {
@@ -2651,7 +3051,7 @@ window.__ModuleLoader__.load({
             /* ignore */
           }
         } catch (error) {
-          store.notify(`保存失败：${error.message}`);
+          store.notify(tr('saveFailed', { message: error.message }));
         } finally {
           setBusy(false);
         }
@@ -2659,9 +3059,9 @@ window.__ModuleLoader__.load({
 
       return h(
         'button',
-        { type: 'button', className: 'fn-sel-action', title: '把选中的文字存到记事本', onClick: save, disabled: busy },
+        { type: 'button', className: 'fn-sel-action', title: tr('saveSelectionTitle'), onClick: save, disabled: busy },
         h(NotebookIcon, { size: 13 }),
-        '存到记事本',
+        tr('saveToNotebook'),
       );
     }
 
@@ -2692,6 +3092,7 @@ window.__ModuleLoader__.load({
     }
 
     function SaveMessageAction({ messageId, useChat }) {
+      useLocaleReload();
       const [busy, setBusy] = useState(false);
       const [saved, setSaved] = useState(false);
       const text = useChat((snapshot) => messageTextFromChat(snapshot, messageId));
@@ -2700,17 +3101,17 @@ window.__ModuleLoader__.load({
         if (busy) return;
         const content = String(text || '').trim();
         if (!content) {
-          store.notify('这条消息没有可保存的文字');
+          store.notify(tr('noMessageText'));
           return;
         }
         setBusy(true);
         try {
           await store.mutate('POST', '/notes', { title: '', content, tags: [] });
           setSaved(true);
-          store.notify('已存入记事本');
+          store.notify(tr('savedToNotebook'));
           window.setTimeout(() => setSaved(false), 1600);
         } catch (error) {
-          store.notify(`保存失败：${error.message}`);
+          store.notify(tr('saveFailed', { message: error.message }));
         } finally {
           setBusy(false);
         }
@@ -2721,8 +3122,8 @@ window.__ModuleLoader__.load({
         {
           type: 'button',
           className: 'fn-msg-action',
-          title: '存到记事本',
-          'aria-label': '存到记事本',
+          title: tr('saveToNotebook'),
+          'aria-label': tr('saveToNotebook'),
           'data-action-ongoing': busy ? '' : undefined,
           onClick: save,
         },
@@ -2737,6 +3138,33 @@ window.__ModuleLoader__.load({
       };
 
       add(injectStyles());
+
+      try {
+        if (ctx.locale && typeof ctx.locale.register === 'function') {
+          add(ctx.locale.register(LOCALE_NS, MESSAGES));
+        }
+      } catch (error) {
+        console.error('[dsh-fm-notebook] locale registration failed:', error);
+      }
+      try {
+        if (ctx.locale && typeof ctx.locale.subscribe === 'function') {
+          const refresh = () => {
+            try {
+              syncLocale(typeof ctx.locale.getSnapshot === 'function' ? ctx.locale.getSnapshot() : undefined);
+            } catch {
+              /* ignore */
+            }
+          };
+          try {
+            refresh();
+          } catch {
+            /* ignore */
+          }
+          add(ctx.locale.subscribe(refresh));
+        }
+      } catch (error) {
+        console.error('[dsh-fm-notebook] locale subscription failed:', error);
+      }
 
       const selectPanel = (id) => {
         try {
@@ -2768,21 +3196,21 @@ window.__ModuleLoader__.load({
       try {
         add(
           ctx.slots.inject('sidebar.panellist', () =>
-            ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: PANEL_ORDER, label: () => '记事本' }, PanelIcon),
+            ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: PANEL_ORDER, label: () => tr('panelLabel'), locale: LOCALE_NS }, PanelIcon),
           ),
         );
       } catch (error) {
         console.error('[dsh-fm-notebook] panellist registration failed:', error);
       }
       try {
-        add(ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, Page)));
+        add(ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: LOCALE_NS }, Page)));
       } catch (error) {
         console.error('[dsh-fm-notebook] main registration failed:', error);
       }
       try {
         add(
           ctx.slots.inject('shell.overlay', () =>
-            ctx.slots.register({ name: 'shell.overlay', id: 'fm-notebook-quick', order: 62 }, DockWrap),
+            ctx.slots.register({ name: 'shell.overlay', id: 'fm-notebook-quick', order: 62, locale: LOCALE_NS }, DockWrap),
           ),
         );
       } catch (error) {
@@ -2792,7 +3220,7 @@ window.__ModuleLoader__.load({
         add(
           ctx.slots.inject('conversation.chat.selection-actions', () =>
             ctx.slots.register(
-              { name: 'conversation.chat.selection-actions', id: 'fm-notebook-save', order: 10, label: () => '存到记事本' },
+              { name: 'conversation.chat.selection-actions', id: 'fm-notebook-save', order: 10, label: () => tr('saveToNotebook'), locale: LOCALE_NS },
               ChatSelectionAction,
             ),
           ),
@@ -2804,7 +3232,7 @@ window.__ModuleLoader__.load({
         add(
           ctx.slots.inject('conversation.chat.assistant-actions', () =>
             ctx.slots.register(
-              { name: 'conversation.chat.assistant-actions', id: 'fm-notebook-save-msg', order: 30, label: () => '存到记事本' },
+              { name: 'conversation.chat.assistant-actions', id: 'fm-notebook-save-msg', order: 30, label: () => tr('saveToNotebook'), locale: LOCALE_NS },
               SaveMessageAction,
             ),
           ),
@@ -2833,7 +3261,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'layout'],
+      inject: ['slots', 'layout', 'locale'],
       apply,
     };
   },
