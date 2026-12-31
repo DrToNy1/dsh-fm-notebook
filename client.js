@@ -943,10 +943,10 @@ window.__ModuleLoader__.load({
 .fn-chip:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 .fn-chip.active{background:color-mix(in srgb, var(--dsw-alias-brand-primary) 13%, transparent);border-color:transparent;color:var(--dsw-alias-brand-primary);font-weight:600}
 .fn-toolbar{display:flex;gap:8px;padding:0 12px 8px}
-.fn-btn{height:32px;padding:0 12px;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:12.5px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;font-family:inherit;transition:background .15s,border-color .15s,box-shadow .15s,filter .15s}
-.fn-btn:hover{background:var(--dsw-alias-bg-layer-2);border-color:color-mix(in srgb, var(--dsw-alias-brand-primary) 30%, var(--dsw-alias-border-l1))}
-.fn-btn.primary{background:linear-gradient(180deg, color-mix(in srgb, var(--dsw-alias-brand-primary) 88%, #fff), var(--dsw-alias-brand-primary));border-color:transparent;color:var(--dsw-alias-label-primary-foreground);box-shadow:0 2px 8px color-mix(in srgb, var(--dsw-alias-brand-primary) 28%, transparent)}
-.fn-btn.primary:hover{filter:brightness(1.06)}
+.fn-btn{height:32px;padding:0 12px;border-radius:10px;border:1px solid color-mix(in srgb, var(--dsw-alias-label-primary) 26%, var(--dsw-alias-border-l1));background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:12.5px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;font-family:inherit;box-shadow:none;filter:none;transition:background .15s,border-color .15s,box-shadow .15s,filter .15s}
+.fn-btn:hover{background:var(--dsw-alias-bg-layer-2);border-color:color-mix(in srgb, var(--dsw-alias-label-primary) 40%, var(--dsw-alias-border-l1));box-shadow:none;filter:none}
+.fn-btn.primary{background:var(--dsw-alias-bg-base);border-color:color-mix(in srgb, var(--dsw-alias-label-primary) 26%, var(--dsw-alias-border-l1));color:var(--dsw-alias-label-primary);font-weight:600;box-shadow:none;filter:none}
+.fn-btn.primary:hover{background:var(--dsw-alias-bg-layer-2);border-color:color-mix(in srgb, var(--dsw-alias-label-primary) 40%, var(--dsw-alias-border-l1));box-shadow:none;filter:none}
 .fn-btn.danger{color:var(--dsw-alias-state-error-primary);border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 40%, transparent)}
 .fn-btn.danger:hover{background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent)}
 .fn-btn.ghost{border-color:transparent;background:transparent;color:var(--dsw-alias-label-secondary)}
@@ -1079,6 +1079,11 @@ window.__ModuleLoader__.load({
 `;
 
     function injectStyles() {
+      try {
+        document.querySelectorAll('style[data-dsh-plugin="fm-notebook"]').forEach((el) => el.remove());
+      } catch {
+        /* ignore */
+      }
       const style = document.createElement('style');
       style.setAttribute('data-dsh-plugin', 'fm-notebook');
       style.textContent = CSS;
