@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Notebook (dsh-fm-notebook)",
-    "description": "A personal notebook and to-do list inside DSH: open the 记事本 entry at the bottom of the left sidebar to write notes and to-dos by hand, or ask the assistant to record them for you. A draggable quick-capture button sits at the bottom-right of the window. All data stays on this machine in $DSH_HOME/fm-notebook/data.json; no network access."
+    "description": "A personal notebook and to-do list inside DSH: open the Notebook entry at the bottom of the left sidebar to write notes and to-dos by hand, or ask the assistant to record them for you. A draggable quick-capture button sits at the bottom-right of the window. All data stays on this machine in $DSH_HOME/fm-notebook/data.json; no network access."
   }
 }
