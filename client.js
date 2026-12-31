@@ -923,7 +923,7 @@ window.__ModuleLoader__.load({
 .fn-side{width:300px;flex:0 0 300px;display:flex;flex-direction:column;min-height:0;background:color-mix(in srgb, var(--dsw-alias-bg-layer-1) 94%, transparent);border-right:1px solid var(--dsw-alias-border-l1)}
 .fn-side-head{display:flex;align-items:center;justify-content:space-between;padding:16px 14px 10px;gap:8px}
 .fn-brand{display:flex;align-items:center;gap:10px;min-width:0}
-.fn-brand-icon{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg, var(--dsw-alias-brand-primary), color-mix(in srgb, var(--dsw-alias-brand-primary) 55%, #7c3aed));color:#fff;flex:0 0 auto;box-shadow:0 4px 12px color-mix(in srgb, var(--dsw-alias-brand-primary) 35%, transparent)}
+.fn-brand-icon{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg, var(--dsw-alias-brand-primary), color-mix(in srgb, var(--dsw-alias-brand-primary) 55%, #7c3aed));color:var(--dsw-alias-label-primary-foreground);flex:0 0 auto;box-shadow:0 4px 12px color-mix(in srgb, var(--dsw-alias-brand-primary) 35%, transparent)}
 .fn-title{font-size:15px;font-weight:650;letter-spacing:.2px}
 .fn-sub{font-size:11px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fn-icon-btn{width:28px;height:28px;border-radius:8px;border:none;background:transparent;color:var(--dsw-alias-label-secondary);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;padding:0;transition:background .15s,color .15s}
@@ -945,7 +945,7 @@ window.__ModuleLoader__.load({
 .fn-toolbar{display:flex;gap:8px;padding:0 12px 8px}
 .fn-btn{height:32px;padding:0 12px;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:12.5px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;font-family:inherit;transition:background .15s,border-color .15s,box-shadow .15s,filter .15s}
 .fn-btn:hover{background:var(--dsw-alias-bg-layer-2);border-color:color-mix(in srgb, var(--dsw-alias-brand-primary) 30%, var(--dsw-alias-border-l1))}
-.fn-btn.primary{background:linear-gradient(180deg, color-mix(in srgb, var(--dsw-alias-brand-primary) 88%, #fff), var(--dsw-alias-brand-primary));border-color:transparent;color:#fff;box-shadow:0 2px 8px color-mix(in srgb, var(--dsw-alias-brand-primary) 28%, transparent)}
+.fn-btn.primary{background:linear-gradient(180deg, color-mix(in srgb, var(--dsw-alias-brand-primary) 88%, #fff), var(--dsw-alias-brand-primary));border-color:transparent;color:var(--dsw-alias-label-primary-foreground);box-shadow:0 2px 8px color-mix(in srgb, var(--dsw-alias-brand-primary) 28%, transparent)}
 .fn-btn.primary:hover{filter:brightness(1.06)}
 .fn-btn.danger{color:var(--dsw-alias-state-error-primary);border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 40%, transparent)}
 .fn-btn.danger:hover{background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent)}
