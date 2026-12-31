@@ -68,6 +68,9 @@ window.__ModuleLoader__.load({
         sizeSmall: '小号字',
         sizeNormal: '标准字号',
         sizeLarge: '大号字',
+        fontSize: '字号',
+        sizeReset: '默认字号',
+        sizeValue: '{size}px',
         bold: '加粗',
         italic: '斜体',
         underline: '下划线',
@@ -247,6 +250,9 @@ window.__ModuleLoader__.load({
         sizeSmall: 'Smaller text',
         sizeNormal: 'Normal text',
         sizeLarge: 'Larger text',
+        fontSize: 'Font size',
+        sizeReset: 'Default size',
+        sizeValue: '{size}px',
         bold: 'Bold',
         italic: 'Italic',
         underline: 'Underline',
@@ -1061,9 +1067,15 @@ window.__ModuleLoader__.load({
 .fn-format-bar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:0 0 8px;position:sticky;top:0;background:var(--dsw-alias-bg-base);z-index:1}
 .fn-format-btn{min-width:30px;height:28px;padding:0 8px;border-radius:8px;border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);font-size:12px;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;justify-content:center;gap:4px;transition:background .15s,color .15s,border-color .15s}
 .fn-format-btn:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);border-color:color-mix(in srgb, var(--dsw-alias-brand-primary) 30%, var(--dsw-alias-border-l1))}
+.fn-size-wrap{position:relative;display:inline-flex;align-items:center}
+.fn-size-panel{position:absolute;top:calc(100% + 6px);left:0;z-index:12;display:flex;flex-direction:column;gap:6px;width:236px;padding:8px 10px;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-overlay);box-shadow:0 8px 24px rgba(0,0,0,.22)}
+.fn-size-row{display:flex;align-items:center;gap:6px}
+.fn-size-range{flex:1;min-width:80px;accent-color:var(--dsw-alias-brand-primary);cursor:pointer}
+.fn-size-val{font-size:11.5px;color:var(--dsw-alias-label-secondary);min-width:40px;text-align:center;font-variant-numeric:tabular-nums}
+.fn-size-hint{font-size:11px;color:var(--dsw-alias-label-secondary);line-height:1.5}
 .fn-format-sep{width:1px;height:16px;background:var(--dsw-alias-border-l1);margin:0 4px}
-.fn-editor-content-wrap{position:relative;flex:1;min-height:180px;display:flex;flex-direction:column}
-.fn-editor-content{flex:1;min-height:180px;width:100%;border:none;background:transparent;color:var(--dsw-alias-label-primary);font-size:13.5px;line-height:1.9;outline:none;font-family:inherit;padding:0;white-space:normal;word-break:break-word;overflow-wrap:anywhere}
+.fn-editor-content-wrap{position:relative;flex:1;min-height:180px;display:flex;flex-direction:column;overflow:hidden}
+.fn-editor-content{flex:1;min-height:0;width:100%;border:none;background:transparent;color:var(--dsw-alias-label-primary);font-size:13.5px;line-height:1.9;outline:none;font-family:inherit;padding:0;white-space:normal;word-break:break-word;overflow-wrap:anywhere;overflow-y:auto}
 .fn-editor-content ul,.fn-editor-content ol{margin:4px 0;padding-left:22px}
 .fn-editor-content li{margin:2px 0}
 .fn-editor-content table{border-collapse:collapse;width:100%;margin:6px 0}
@@ -1308,6 +1320,11 @@ window.__ModuleLoader__.load({
       const [convert, setConvert] = useState(null);
       const [selMenu, setSelMenu] = useState(null);
       const [tableDlg, setTableDlg] = useState(null);
+      const [sizeOpen, setSizeOpen] = useState(false);
+      const [sizeValue, setSizeValue] = useState(15);
+      const [sizeHasSel, setSizeHasSel] = useState(true);
+      const savedRangeRef = useRef(null);
+      const sizeWrapRef = useRef(null);
       const editorRef = useRef(null);
       const initialHtmlRef = useRef(note && note.contentHtml ? note.contentHtml : textToHtml(note ? note.content || '' : ''));
       const idRef = useRef(note ? note.id : null);
@@ -1348,12 +1365,96 @@ window.__ModuleLoader__.load({
         syncFromEditor();
       }
 
+      function currentRange() {
+        const el = editorRef.current;
+        const selection = window.getSelection();
+        if (!el || !selection || selection.rangeCount === 0) return null;
+        const range = selection.getRangeAt(0);
+        if (!el.contains(range.commonAncestorContainer)) return null;
+        return range;
+      }
+
+      function findSizedSpan(node, root) {
+        let n = node && node.nodeType === 3 ? node.parentNode : node;
+        while (n && n !== root) {
+          if (n.nodeType === 1 && n.tagName === 'SPAN' && n.style && n.style.fontSize) return n;
+          n = n.parentNode;
+        }
+        return null;
+      }
+
+      function readSize() {
+        const el = editorRef.current;
+        if (!el) return;
+        const range = currentRange();
+        if (!range) return;
+        if (range.collapsed) {
+          setSizeHasSel(false);
+          return;
+        }
+        savedRangeRef.current = range.cloneRange();
+        const span = findSizedSpan(range.startContainer, el);
+        const px = parseFloat(span ? span.style.fontSize : getComputedStyle(el).fontSize);
+        if (px) setSizeValue(Math.min(40, Math.max(10, Math.round(px))));
+        setSizeHasSel(true);
+      }
+
+      function toggleSizePanel() {
+        if (sizeOpen) {
+          setSizeOpen(false);
+          return;
+        }
+        const range = currentRange();
+        if (range && !range.collapsed) {
+          savedRangeRef.current = range.cloneRange();
+          readSize();
+        } else {
+          savedRangeRef.current = null;
+          setSizeHasSel(false);
+        }
+        setSizeOpen(true);
+      }
+
       function applySize(px) {
         const el = editorRef.current;
         if (!el) return;
         const selection = window.getSelection();
-        if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
+        let range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+        if (
+          (!range || range.collapsed || !el.contains(range.commonAncestorContainer)) &&
+          savedRangeRef.current &&
+          el.contains(savedRangeRef.current.commonAncestorContainer)
+        ) {
+          try {
+            selection.removeAllRanges();
+            selection.addRange(savedRangeRef.current);
+            range = selection.getRangeAt(0);
+          } catch {
+            /* ignore */
+          }
+        }
+        if (!range || range.collapsed || !el.contains(range.commonAncestorContainer)) {
           store.notify(tr('selectTextForSize'));
+          return;
+        }
+        try {
+          el.focus();
+        } catch {
+          /* ignore */
+        }
+        const live = window.getSelection();
+        if (live) {
+          try {
+            live.removeAllRanges();
+            live.addRange(range);
+          } catch {
+            /* ignore */
+          }
+        }
+        const existing = findSizedSpan(range.commonAncestorContainer, el);
+        if (existing && existing.contains(range.startContainer) && existing.contains(range.endContainer)) {
+          existing.style.fontSize = px;
+          syncFromEditor();
           return;
         }
         try {
@@ -1368,6 +1469,16 @@ window.__ModuleLoader__.load({
           font.replaceWith(span);
         });
         syncFromEditor();
+      }
+
+      function changeSize(value) {
+        const next = Math.min(40, Math.max(10, Math.round(Number(value) || 15)));
+        setSizeValue(next);
+        if (sizeHasSel) applySize(`${next}px`);
+      }
+
+      function stepSize(delta) {
+        changeSize(sizeValue + delta);
       }
 
       function onEditorPaste(event) {
@@ -1566,6 +1677,22 @@ window.__ModuleLoader__.load({
         };
       }, [selMenu]);
 
+      useEffect(() => {
+        if (!sizeOpen) return undefined;
+        function onSelectionChange() {
+          readSize();
+        }
+        function onDown(event) {
+          if (sizeWrapRef.current && !sizeWrapRef.current.contains(event.target)) setSizeOpen(false);
+        }
+        document.addEventListener('selectionchange', onSelectionChange);
+        window.addEventListener('mousedown', onDown);
+        return () => {
+          document.removeEventListener('selectionchange', onSelectionChange);
+          window.removeEventListener('mousedown', onDown);
+        };
+      }, [sizeOpen]);
+
       function onEditorContextMenu(event) {
         const el = editorRef.current;
         const selection = window.getSelection();
@@ -1614,6 +1741,7 @@ window.__ModuleLoader__.load({
           event.preventDefault();
           saveRef.current?.();
         }
+        if (event.key === 'Escape') setSizeOpen(false);
       }
 
       return h(
@@ -1656,9 +1784,40 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'fn-format-bar' },
-            formatBtn('A-', tr('sizeSmall'), () => applySize('12px')),
-            formatBtn('A', tr('sizeNormal'), () => applySize('15px')),
-            formatBtn('A+', tr('sizeLarge'), () => applySize('19px')),
+            h(
+              'div',
+              { className: 'fn-size-wrap', ref: sizeWrapRef },
+              formatBtn(
+                tr('fontSize'),
+                tr('fontSize'),
+                toggleSizePanel,
+                sizeOpen ? { background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-label-primary)' } : undefined,
+              ),
+              sizeOpen
+                ? h(
+                    'div',
+                    { className: 'fn-size-panel' },
+                    h(
+                      'div',
+                      { className: 'fn-size-row' },
+                      formatBtn('A-', tr('sizeSmall'), () => stepSize(-1)),
+                      h('input', {
+                        type: 'range',
+                        className: 'fn-size-range',
+                        min: 10,
+                        max: 40,
+                        step: 1,
+                        value: sizeValue,
+                        onChange: (event) => changeSize(event.target.value),
+                      }),
+                      h('span', { className: 'fn-size-val' }, tr('sizeValue', { size: sizeValue })),
+                      formatBtn('A+', tr('sizeLarge'), () => stepSize(1)),
+                      formatBtn(tr('sizeReset'), tr('sizeReset'), () => changeSize(15)),
+                    ),
+                    sizeHasSel ? null : h('div', { className: 'fn-size-hint' }, tr('selectTextForSize')),
+                  )
+                : null,
+            ),
             h('span', { className: 'fn-format-sep' }),
             formatBtn('B', tr('bold'), () => exec('bold'), { fontWeight: 700 }),
             formatBtn('I', tr('italic'), () => exec('italic'), { fontStyle: 'italic' }),
