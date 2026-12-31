@@ -97,7 +97,13 @@ node .verify/smoke-host.mjs
 
 ## 截图
 
-截图会补充在仓库的 `screenshots.json` 里。
+![侧边栏记事本](screenshots/01-sidebar-panel.png)
+
+![快速记录](screenshots/02-quick-capture.png)
+
+![空状态页](screenshots/03-empty-state.png)
+
+以上截图同时登记在 `screenshots.json` 里（1–8 张），插件市场会按这个顺序展示。
 
 ## 许可证
 
