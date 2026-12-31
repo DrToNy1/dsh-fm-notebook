@@ -20,6 +20,7 @@ const MAX_TITLE = 200;
 const MAX_NOTE = 4000;
 const MAX_TAGS = 20;
 const SECTION_ORDER = 202;
+const TRASH_TTL = 7 * 24 * 60 * 60 * 1000;
 
 const GUIDANCE = `## 个人记事本 (fm-notebook)
 用户的个人记事本和待办清单保存在本机。当用户说「记一下 / 记到记事本 / 帮我记 / 记个待办 / 加个待办 / 提醒我」或要求把灵感、下一步计划、待办事项保存下来时，使用 notebook_* 工具：
@@ -27,6 +28,7 @@ const GUIDANCE = `## 个人记事本 (fm-notebook)
 - 用户说「到点提醒我 / 提醒我几点做某事」时，把提醒时间填进 remindAt；提醒到点会在 DSH 窗口里弹提示。
 - 用户问「记事本里有什么 / 我的待办 / 帮我找找」时，先用 notebook_note_list 或 notebook_todo_list 查询再回答。
 - 修改或完成某条时，先用列表工具拿到 id，再调用 notebook_note_update / notebook_todo_update / notebook_note_delete / notebook_todo_delete。
+- 删除的记事/待办会进回收站并保留 7 天；用户要找回时，在记事本面板的「回收站」里恢复。
 - 保存或修改后，简要告诉用户存了什么；不要保存寒暄、系统提示、密码等敏感信息。`;
 
 /* ------------------------------------------------------------------ */
@@ -132,6 +134,7 @@ function normalizeNote(raw) {
     createdAt,
     updatedAt: Number.isFinite(raw?.updatedAt) ? raw.updatedAt : createdAt,
     source: raw?.source === 'agent' ? 'agent' : 'user',
+    deletedAt: Number.isFinite(raw?.deletedAt) ? raw.deletedAt : null,
   };
 }
 
@@ -148,20 +151,37 @@ function normalizeTodo(raw) {
     dueAt: asTime(raw?.dueAt),
     remindAt: asTime(raw?.remindAt),
     reminded: !!raw?.reminded,
+    snoozedUntil: asTime(raw?.snoozedUntil),
     priority,
     tags: asTags(raw?.tags),
     createdAt,
     updatedAt: Number.isFinite(raw?.updatedAt) ? raw.updatedAt : createdAt,
     completedAt: done ? (Number.isFinite(raw?.completedAt) ? raw.completedAt : createdAt) : null,
     source: raw?.source === 'agent' ? 'agent' : 'user',
+    deletedAt: Number.isFinite(raw?.deletedAt) ? raw.deletedAt : null,
   };
+}
+
+function purgeExpired(state) {
+  const cutoff = Date.now() - TRASH_TTL;
+  state.notes = state.notes.filter((item) => !item.deletedAt || item.deletedAt > cutoff);
+  state.todos = state.todos.filter((item) => !item.deletedAt || item.deletedAt > cutoff);
+  return state;
+}
+
+function activeNotes(state) {
+  return state.notes.filter((item) => !item.deletedAt);
+}
+
+function activeTodos(state) {
+  return state.todos.filter((item) => !item.deletedAt);
 }
 
 function normalizeState(raw) {
   const state = emptyState();
   if (raw && Array.isArray(raw.notes)) state.notes = raw.notes.map(normalizeNote);
   if (raw && Array.isArray(raw.todos)) state.todos = raw.todos.map(normalizeTodo);
-  return state;
+  return purgeExpired(state);
 }
 
 function loadState() {
@@ -224,7 +244,7 @@ function createNote(input, source = 'user') {
 function updateNote(id, patch) {
   let updated = null;
   mutate((state) => {
-    const index = state.notes.findIndex((item) => item.id === id);
+    const index = state.notes.findIndex((item) => item.id === id && !item.deletedAt);
     if (index < 0) throw new Error('找不到这条记事');
     const next = { ...state.notes[index] };
     if (patch?.title !== undefined) next.title = asString(patch.title, MAX_TITLE).trim();
@@ -246,9 +266,10 @@ function updateNote(id, patch) {
 
 function deleteNote(id) {
   mutate((state) => {
-    const before = state.notes.length;
-    state.notes = state.notes.filter((item) => item.id !== id);
-    if (state.notes.length === before) throw new Error('找不到这条记事');
+    const item = state.notes.find((entry) => entry.id === id && !entry.deletedAt);
+    if (!item) throw new Error('找不到这条记事');
+    item.deletedAt = Date.now();
+    item.updatedAt = item.deletedAt;
   });
 }
 
@@ -284,7 +305,7 @@ function createTodo(input, source = 'user') {
 function updateTodo(id, patch) {
   let updated = null;
   mutate((state) => {
-    const index = state.todos.findIndex((item) => item.id === id);
+    const index = state.todos.findIndex((item) => item.id === id && !item.deletedAt);
     if (index < 0) throw new Error('找不到这条待办');
     const next = { ...state.todos[index] };
     if (patch?.title !== undefined) {
@@ -296,10 +317,18 @@ function updateTodo(id, patch) {
     if (patch?.dueAt !== undefined) next.dueAt = asTime(patch.dueAt);
     if (patch?.remindAt !== undefined) {
       const remindAt = asTime(patch.remindAt);
-      if (remindAt !== next.remindAt) next.reminded = false;
+      if (remindAt !== next.remindAt) {
+        next.reminded = false;
+        next.snoozedUntil = null;
+      }
       next.remindAt = remindAt;
     }
     if (patch?.reminded !== undefined) next.reminded = !!patch.reminded;
+    if (patch?.snoozedUntil !== undefined) {
+      const snoozedUntil = asTime(patch.snoozedUntil);
+      next.snoozedUntil = snoozedUntil;
+      if (snoozedUntil && snoozedUntil > Date.now()) next.reminded = false;
+    }
     if (patch?.tags !== undefined) next.tags = asTags(patch.tags);
     if (patch?.priority !== undefined) {
       next.priority = patch.priority === 'high' || patch.priority === 'low' ? patch.priority : 'normal';
@@ -320,10 +349,78 @@ function updateTodo(id, patch) {
 
 function deleteTodo(id) {
   mutate((state) => {
-    const before = state.todos.length;
-    state.todos = state.todos.filter((item) => item.id !== id);
-    if (state.todos.length === before) throw new Error('找不到这条待办');
+    const item = state.todos.find((entry) => entry.id === id && !entry.deletedAt);
+    if (!item) throw new Error('找不到这条待办');
+    item.deletedAt = Date.now();
+    item.updatedAt = item.deletedAt;
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* trash + backup                                                      */
+/* ------------------------------------------------------------------ */
+
+function restoreNote(id) {
+  let restored = null;
+  mutate((state) => {
+    const item = state.notes.find((entry) => entry.id === id && entry.deletedAt);
+    if (!item) throw new Error('回收站里找不到这条记事');
+    item.deletedAt = null;
+    item.updatedAt = Date.now();
+    restored = item;
+  });
+  return restored;
+}
+
+function restoreTodo(id) {
+  let restored = null;
+  mutate((state) => {
+    const item = state.todos.find((entry) => entry.id === id && entry.deletedAt);
+    if (!item) throw new Error('回收站里找不到这条待办');
+    item.deletedAt = null;
+    item.updatedAt = Date.now();
+    restored = item;
+  });
+  return restored;
+}
+
+function emptyTrash() {
+  let removed = 0;
+  mutate((state) => {
+    const before = state.notes.length + state.todos.length;
+    state.notes = state.notes.filter((item) => !item.deletedAt);
+    state.todos = state.todos.filter((item) => !item.deletedAt);
+    removed = before - state.notes.length - state.todos.length;
+  });
+  return removed;
+}
+
+function trashList() {
+  const state = loadState();
+  const byDeleted = (a, b) => (b.deletedAt || 0) - (a.deletedAt || 0);
+  return {
+    notes: state.notes.filter((item) => item.deletedAt).sort(byDeleted),
+    todos: state.todos.filter((item) => item.deletedAt).sort(byDeleted),
+  };
+}
+
+function exportAll() {
+  const state = loadState();
+  return { schemaVersion: SCHEMA_VERSION, exportedAt: Date.now(), notes: state.notes, todos: state.todos };
+}
+
+function importAll(input) {
+  const raw = input && typeof input === 'object' ? input : null;
+  if (!raw || (!Array.isArray(raw.notes) && !Array.isArray(raw.todos))) throw new Error('导入文件格式不正确');
+  const next = normalizeState({
+    notes: Array.isArray(raw.notes) ? raw.notes : [],
+    todos: Array.isArray(raw.todos) ? raw.todos : [],
+  });
+  mutate((state) => {
+    state.notes = next.notes;
+    state.todos = next.todos;
+  });
+  return { notes: activeNotes(next).length, todos: activeTodos(next).length };
 }
 
 /* ------------------------------------------------------------------ */
@@ -342,7 +439,7 @@ async function readBody(req) {
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 512 * 1024) throw new Error('请求内容过大');
+    if (size > 8 * 1024 * 1024) throw new Error('请求内容过大');
     chunks.push(chunk);
   }
   if (size === 0) return {};
@@ -363,7 +460,24 @@ async function handle(req, res) {
     if (rest.length > 1) rest = rest.replace(/\/+$/, '');
     const method = (req.method || 'GET').toUpperCase();
 
-    if (rest === '/state' && method === 'GET') return json(res, 200, loadState());
+    if (rest === '/state' && method === 'GET') {
+      const state = loadState();
+      return json(res, 200, { schemaVersion: state.schemaVersion, notes: activeNotes(state), todos: activeTodos(state) });
+    }
+    if (rest === '/trash' && method === 'GET') return json(res, 200, trashList());
+    if (rest === '/trash/restore' && method === 'POST') {
+      const body = await readBody(req);
+      const id = String(body?.id || '');
+      if (body?.kind === 'todo') restoreTodo(id);
+      else restoreNote(id);
+      return json(res, 200, { ok: true });
+    }
+    if (rest === '/trash/empty' && method === 'POST') return json(res, 200, { ok: true, removed: emptyTrash() });
+    if (rest === '/export' && method === 'GET') return json(res, 200, exportAll());
+    if (rest === '/import' && method === 'POST') {
+      const body = await readBody(req);
+      return json(res, 200, { ok: true, ...importAll(body) });
+    }
 
     if (rest === '/notes' && method === 'POST') {
       const body = await readBody(req);
@@ -507,7 +621,7 @@ function makeTools() {
         const q = typeof input.query === 'string' ? input.query.trim().toLowerCase() : '';
         const tag = typeof input.tag === 'string' ? input.tag.trim() : '';
         const limit = Number.isFinite(input.limit) ? Math.min(Math.max(1, Math.floor(input.limit)), 100) : 20;
-        let notes = loadState().notes.slice().sort((a, b) => b.updatedAt - a.updatedAt);
+        let notes = activeNotes(loadState()).sort((a, b) => b.updatedAt - a.updatedAt);
         if (tag) notes = notes.filter((note) => note.tags.includes(tag));
         if (q) notes = notes.filter((note) => `${note.title}\n${note.content}\n${note.tags.join(' ')}`.toLowerCase().includes(q));
         return renderNotes(notes.slice(0, limit));
@@ -546,7 +660,7 @@ function makeTools() {
       execute(args) {
         const id = String((args || {}).id || '');
         deleteNote(id);
-        return `已删除记事 ${id}`;
+        return `已删除记事 ${id}（已移到回收站，7 天内可恢复）`;
       },
     },
     {
@@ -588,7 +702,7 @@ function makeTools() {
         const status = input.status === 'done' || input.status === 'all' ? input.status : 'open';
         const q = typeof input.query === 'string' ? input.query.trim().toLowerCase() : '';
         const limit = Number.isFinite(input.limit) ? Math.min(Math.max(1, Math.floor(input.limit)), 100) : 30;
-        let todos = loadState().todos.slice().sort((a, b) => b.createdAt - a.createdAt);
+        let todos = activeTodos(loadState()).sort((a, b) => b.createdAt - a.createdAt);
         if (status === 'open') todos = todos.filter((todo) => !todo.done);
         if (status === 'done') todos = todos.filter((todo) => todo.done);
         if (q) todos = todos.filter((todo) => `${todo.title}\n${todo.note}`.toLowerCase().includes(q));
@@ -631,7 +745,7 @@ function makeTools() {
       execute(args) {
         const id = String((args || {}).id || '');
         deleteTodo(id);
-        return `已删除待办 ${id}`;
+        return `已删除待办 ${id}（已移到回收站，7 天内可恢复）`;
       },
     },
   ];

@@ -1,5 +1,5 @@
 // Local smoke test for dsh-fm-notebook host half (not shipped with the plugin).
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -112,6 +112,61 @@ assert(rich.contentHtml.includes('font-size:19px'), 'contentHtml keeps allowed f
 assert(!rich.contentHtml.includes('color:red') && !rich.contentHtml.includes('script'), 'contentHtml strips unsafe markup');
 const plainUpdate = await call('PATCH', `/api/fm-notebook/notes/${rich.id}`, { content: '纯文本' });
 assert(JSON.parse(plainUpdate.body).note.contentHtml === '', 'plain content update clears stale contentHtml');
+
+// Trash: soft delete, list, restore, empty.
+const trashRes = await call('GET', '/api/fm-notebook/trash');
+const trash = JSON.parse(trashRes.body);
+assert(trashRes.status === 200 && trash.notes.some((n) => n.id === created.note.id), 'soft-deleted note appears in trash');
+const afterDelState = JSON.parse((await call('GET', '/api/fm-notebook/state')).body);
+assert(!afterDelState.notes.some((n) => n.id === created.note.id), 'soft-deleted note hidden from state');
+const restoreRes = await call('POST', '/api/fm-notebook/trash/restore', { kind: 'note', id: created.note.id });
+assert(restoreRes.status === 200, 'restore note from trash');
+const afterRestore = JSON.parse((await call('GET', '/api/fm-notebook/state')).body);
+assert(afterRestore.notes.some((n) => n.id === created.note.id), 'restored note back in state');
+await call('DELETE', `/api/fm-notebook/notes/${created.note.id}`);
+const emptyRes = await call('POST', '/api/fm-notebook/trash/empty', {});
+assert(emptyRes.status === 200 && JSON.parse(emptyRes.body).removed >= 1, 'empty trash removes deleted items');
+
+// Snooze.
+const todoRes = await call('POST', '/api/fm-notebook/todos', { title: '稍后提醒我', remindAt: Date.now() - 1000 });
+const todo = JSON.parse(todoRes.body).todo;
+const until = Date.now() + 600000;
+const snoozeRes = await call('PATCH', `/api/fm-notebook/todos/${todo.id}`, { snoozedUntil: until, reminded: false });
+const snoozed = JSON.parse(snoozeRes.body).todo;
+assert(snoozeRes.status === 200 && snoozed.snoozedUntil === until, 'todo snoozedUntil is stored');
+
+// Export / import (overwrite).
+const exportRes = await call('GET', '/api/fm-notebook/export');
+const exported = JSON.parse(exportRes.body);
+assert(exportRes.status === 200 && Array.isArray(exported.notes) && Array.isArray(exported.todos), 'export returns notes and todos');
+const importRes = await call('POST', '/api/fm-notebook/import', {
+  notes: [{ id: 'imported-note', title: '导入的记事', content: '来自备份' }],
+  todos: [{ id: 'imported-todo', title: '导入的待办' }],
+});
+assert(importRes.status === 200, 'import accepts backup');
+const afterImport = JSON.parse((await call('GET', '/api/fm-notebook/state')).body);
+assert(
+  afterImport.notes.length === 1 &&
+    afterImport.notes[0].id === 'imported-note' &&
+    afterImport.todos.length === 1 &&
+    afterImport.todos[0].id === 'imported-todo',
+  'import overwrites existing data',
+);
+
+// Trash older than 7 days is purged on load.
+const dataPath = join(tempHome, 'fm-notebook', 'data.json');
+const rawState = JSON.parse(readFileSync(dataPath, 'utf8'));
+rawState.notes.push({
+  id: 'old-deleted',
+  title: '旧回收站',
+  content: '过期',
+  deletedAt: Date.now() - 8 * 24 * 60 * 60 * 1000,
+  createdAt: Date.now(),
+  updatedAt: Date.now(),
+});
+writeFileSync(dataPath, JSON.stringify(rawState));
+const trashAfterExpiry = JSON.parse((await call('GET', '/api/fm-notebook/trash')).body);
+assert(!trashAfterExpiry.notes.some((n) => n.id === 'old-deleted'), 'trash older than 7 days is purged');
 
 rmSync(tempHome, { recursive: true, force: true });
 console.log(process.exitCode ? 'SMOKE TEST FAILED' : 'SMOKE TEST PASSED');
