@@ -1,0 +1,188 @@
+#!/usr/bin/env node
+// dsh-fm-notebook 一键发布脚本（无第三方依赖）
+// 用法：
+//   node scripts/release.mjs patch            # 0.2.0 → 0.2.1
+//   node scripts/release.mjs minor            # 0.2.0 → 0.3.0
+//   node scripts/release.mjs major            # 0.2.0 → 1.0.0
+//   node scripts/release.mjs 0.3.0            # 指定版本号
+//   node scripts/release.mjs patch --dry-run  # 只检查，不真发
+//   --skip-npm / --skip-github 可跳过对应步骤
+
+import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const argv = process.argv.slice(2);
+const dryRun = argv.includes('--dry-run');
+const skipNpm = argv.includes('--skip-npm');
+const skipGithub = argv.includes('--skip-github');
+const positional = argv.filter((a) => !a.startsWith('--'));
+const spec = positional[0];
+
+const pkgPath = join(root, 'package.json');
+const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+const name = pkg.name;
+const repoSlug = String(pkg.repository?.url || pkg.repository || 'DrToNy1/dsh-fm-notebook')
+  .replace(/^git\+/, '')
+  .replace(/^https?:\/\/github\.com\//, '')
+  .replace(/\.git$/, '')
+  .replace(/\/$/, '');
+
+function fail(msg) {
+  console.error(`\n✗ ${msg}`);
+  process.exit(1);
+}
+const log = (msg) => console.log(msg);
+
+if (!spec) {
+  fail('用法：node scripts/release.mjs <patch|minor|major|x.y.z> [--dry-run] [--skip-npm] [--skip-github]');
+}
+
+function nextVersion(current, input) {
+  const m = /^(\d+)\.(\d+)\.(\d+)(?:-[\w.-]+)?$/.exec(current);
+  if (!m) fail(`package.json 里的版本号看不懂：${current}`);
+  const [maj, min, pat] = m.slice(1).map(Number);
+  if (input === 'patch') return `${maj}.${min}.${pat + 1}`;
+  if (input === 'minor') return `${maj}.${min + 1}.0`;
+  if (input === 'major') return `${maj + 1}.0.0`;
+  if (/^\d+\.\d+\.\d+$/.test(input)) return input;
+  fail(`版本参数看不懂：${input}（用 patch / minor / major 或 x.y.z）`);
+}
+
+const version = nextVersion(pkg.version, spec);
+const tag = `v${version}`;
+log(`当前版本 ${pkg.version} → 目标版本 ${version}${dryRun ? '（演练，不真改）' : ''}`);
+
+// ---------- 1) 语法检查 ----------
+for (const file of ['index.js', 'client.js']) {
+  const r = spawnSync(process.execPath, ['--check', file], { cwd: root, stdio: 'inherit' });
+  if (r.status !== 0) fail(`语法检查失败：${file}`);
+}
+log('✓ 语法检查通过');
+
+// ---------- 2) 冒烟测试 ----------
+if (existsSync(join(root, '.verify', 'smoke-host.mjs'))) {
+  const r = spawnSync(process.execPath, ['.verify/smoke-host.mjs'], { cwd: root, stdio: 'inherit' });
+  if (r.status !== 0) fail('冒烟测试失败，已停止发布');
+  log('✓ 冒烟测试通过');
+}
+
+// ---------- 3) 版本是否已在 npm 上 ----------
+if (!skipNpm) {
+  try {
+    const res = await fetch(`https://registry.npmjs.org/${encodeURIComponent(name)}`, {
+      headers: { 'user-agent': 'fm-notebook-release' },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.versions && data.versions[version]) fail(`npm 上已经有 ${name}@${version} 了，换个版本号`);
+    }
+  } catch (error) {
+    log(`（跳过 npm 版本查询：${error.message}）`);
+  }
+}
+
+if (dryRun) {
+  log('演练结束：检查都通过。真正发布会改版本号、提交、打 tag、推送、npm publish、建 GitHub Release。');
+  process.exit(0);
+}
+
+// ---------- 令牌（git 推送 / GitHub Release 用） ----------
+function githubToken() {
+  if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN;
+  if (process.env.GH_TOKEN) return process.env.GH_TOKEN;
+  try {
+    const home = process.env.DSH_HOME || join(process.env.USERPROFILE || process.env.HOME || '', '.dsh');
+    const cfg = JSON.parse(readFileSync(join(home, 'storages', 'mcp_connector.json'), 'utf8'));
+    return cfg?.tables?.connections?.['github-github']?.auth?.bearerToken || '';
+  } catch {
+    return '';
+  }
+}
+const token = githubToken();
+
+// ---------- 4) 改 package.json 版本号 ----------
+writeFileSync(pkgPath, `${JSON.stringify({ ...pkg, version }, null, 2)}\n`, 'utf8');
+log(`✓ package.json 版本号改为 ${version}`);
+
+// ---------- 5) git 提交 / 打 tag / 推送 ----------
+function git(args, useAuth = false) {
+  const full = useAuth && token
+    ? ['-c', `http.extraheader=AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`, '-c', 'credential.helper=', ...args]
+    : args;
+  const r = spawnSync('git', full, { cwd: root, stdio: 'inherit', env: process.env });
+  return r.status === 0;
+}
+if (!git(['add', '-A'])) fail('git add 失败');
+if (!git(['commit', '-m', tag])) fail('git commit 失败（是不是没有改动可提交？）');
+if (!git(['tag', tag])) fail(`git tag ${tag} 失败`);
+if (!git(['push', 'origin', 'main'], true)) fail('git push 失败，请检查网络或 GitHub 令牌权限（需要 repo 权限）');
+if (!git(['push', 'origin', tag], true)) fail(`推送 tag ${tag} 失败`);
+log(`✓ 已提交并推送 ${tag}`);
+
+// ---------- 6) npm publish ----------
+const npmCli = join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+function npmRun(args) {
+  if (existsSync(npmCli)) {
+    return spawnSync(process.execPath, [npmCli, ...args], { cwd: root, stdio: 'inherit' });
+  }
+  return spawnSync('npm', args, { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
+}
+
+if (!skipNpm) {
+  const r = npmRun(['publish']);
+  if (!r || r.status !== 0) fail('npm publish 失败（可能没登录、令牌失效或需要 2FA）');
+  log(`✓ 已发布到 npm：${name}@${version}`);
+} else {
+  log('- 跳过 npm publish（--skip-npm）');
+}
+
+// ---------- 7) GitHub Release + 安装包 ----------
+if (!skipGithub) {
+  if (!token) {
+    log('- 没找到 GitHub 令牌，跳过创建 Release。可设环境变量 GITHUB_TOKEN 后重跑，或到 GitHub 网页手动建。');
+  } else {
+    const headers = {
+      authorization: `Bearer ${token}`,
+      accept: 'application/vnd.github+json',
+      'x-github-api-version': '2022-11-28',
+      'user-agent': 'fm-notebook-release',
+    };
+    const rel = await fetch(`https://api.github.com/repos/${repoSlug}/releases`, {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ tag_name: tag, name: tag, draft: false, prerelease: false }),
+    });
+    if (!rel.ok) {
+      console.warn(`⚠ 创建 Release 失败（${rel.status}）：${(await rel.text()).slice(0, 200)}`);
+    } else {
+      const data = await rel.json();
+      log(`✓ Release 已创建：${data.html_url}`);
+      const tmp = join(tmpdir(), `fm-notebook-pack-${Date.now()}`);
+      mkdirSync(tmp, { recursive: true });
+      const pack = npmRun(['pack', '--pack-destination', tmp]);
+      const tgzName = `${name}-${version}.tgz`;
+      const tgzPath = join(tmp, tgzName);
+      if (pack.status === 0 && existsSync(tgzPath)) {
+        const uploadUrl = `${data.upload_url.replace(/\{.*\}$/, '')}?name=${encodeURIComponent(tgzName)}`;
+        const up = await fetch(uploadUrl, {
+          method: 'POST',
+          headers: { ...headers, 'content-type': 'application/gzip' },
+          body: readFileSync(tgzPath),
+        });
+        if (up.ok) log(`✓ 安装包已上传：${(await up.json()).browser_download_url}`);
+        else console.warn(`⚠ 上传安装包失败（${up.status}）`);
+      } else {
+        console.warn('⚠ npm pack 失败，Release 已创建但没有附安装包');
+      }
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+} else {
+  log('- 跳过 GitHub Release（--skip-github）');
+}
+
+log(`\n完成：${name}@${version}（tag ${tag}）。别忘了在 PROGRESS.md 追加一条发布记录。`);

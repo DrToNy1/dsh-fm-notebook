@@ -80,6 +80,8 @@ dsh plugin --profile desktop add "D:\dsh-workspace\Other projects\dsh-fm-noteboo
 - `locale/` — 插件列表里的标题与说明（中/英）
 - `icon.svg` — 插件图标
 - `.verify/smoke-host.mjs` — Host 端冒烟测试
+- `scripts/release.mjs` — 一键发布脚本
+- `RELEASING.md` — 发布新版本的步骤说明
 
 ## 开发
 
@@ -90,6 +92,8 @@ node --check index.js
 node --check client.js
 node .verify/smoke-host.mjs
 ```
+
+发布新版本见 [RELEASING.md](RELEASING.md)，或直接运行 `node scripts/release.mjs patch`。
 
 ## 截图
 
