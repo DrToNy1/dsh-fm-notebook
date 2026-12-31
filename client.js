@@ -1,0 +1,1516 @@
+/**
+ * dsh-fm-notebook — Web UI half.
+ *
+ * A personal notebook + to-do list page in the DSH sidebar, plus a draggable
+ * quick-capture button and reminder toasts over the shell.
+ * Data lives on the Host behind /api/fm-notebook.
+ */
+window.__ModuleLoader__.load({
+  id: 'dsh-fm-notebook',
+  factory(require) {
+    const React = require('react');
+    const h = React.createElement;
+    const { useState, useEffect, useMemo, useRef } = React;
+
+    const API = '/api/fm-notebook';
+    const PANEL_ID = 'fm-notebook';
+    const PANEL_ORDER = 35;
+    const DOCK_POS_KEY = 'fm-notebook:dockPos';
+
+    /* ------------------------------------------------------------ */
+    /* store                                                         */
+    /* ------------------------------------------------------------ */
+
+    const store = {
+      state: { notes: [], todos: [] },
+      loaded: false,
+      error: '',
+      notice: '',
+      loading: null,
+      listeners: new Set(),
+      _noticeTimer: null,
+
+      emit() {
+        for (const listener of this.listeners) {
+          try {
+            listener();
+          } catch {
+            /* ignore */
+          }
+        }
+      },
+
+      subscribe(listener) {
+        this.listeners.add(listener);
+        return () => {
+          this.listeners.delete(listener);
+        };
+      },
+
+      notify(text) {
+        this.notice = String(text || '');
+        this.emit();
+        clearTimeout(this._noticeTimer);
+        this._noticeTimer = setTimeout(() => {
+          this.notice = '';
+          this.emit();
+        }, 2600);
+      },
+
+      async load() {
+        if (this.loading) return this.loading;
+        this.loading = (async () => {
+          try {
+            const response = await fetch(`${API}/state`, { cache: 'no-store' });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data?.error || '读取失败');
+            this.state = { notes: Array.isArray(data.notes) ? data.notes : [], todos: Array.isArray(data.todos) ? data.todos : [] };
+            this.loaded = true;
+            this.error = '';
+          } catch (error) {
+            this.error = String(error?.message || error || '读取失败');
+          } finally {
+            this.loading = null;
+            this.emit();
+          }
+        })();
+        return this.loading;
+      },
+
+      async mutate(method, path, body) {
+        const response = await fetch(API + path, {
+          method,
+          headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+        let data = null;
+        try {
+          data = await response.json();
+        } catch {
+          data = null;
+        }
+        if (!response.ok) throw new Error(data?.error || `请求失败 (${response.status})`);
+        await this.load();
+        return data;
+      },
+    };
+
+    function useStore() {
+      const [, setTick] = useState(0);
+      useEffect(() => {
+        const unsubscribe = store.subscribe(() => setTick((n) => n + 1));
+        if (!store.loaded && !store.loading) store.load();
+        return unsubscribe;
+      }, []);
+      return store.state;
+    }
+
+    /* ------------------------------------------------------------ */
+    /* helpers                                                       */
+    /* ------------------------------------------------------------ */
+
+    function pad2(n) {
+      return n < 10 ? `0${n}` : String(n);
+    }
+
+    function firstLine(text) {
+      const line = String(text || '').split('\n').find((item) => item.trim().length > 0) || '';
+      return line.trim();
+    }
+
+    function noteTitle(note) {
+      const title = (note.title || '').trim();
+      if (title) return title;
+      const line = firstLine(note.content);
+      return line ? (line.length > 40 ? `${line.slice(0, 40)}…` : line) : '无标题记事';
+    }
+
+    function todoTitle(todo) {
+      return (todo.title || '').trim() || '未命名待办';
+    }
+
+    function parseTags(text) {
+      return String(text || '')
+        .split(/[,，;；\s]+/)
+        .map((item) => item.trim().replace(/^#/, ''))
+        .filter(Boolean);
+    }
+
+    function startOfDay(ts) {
+      const d = new Date(ts);
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    }
+
+    function fmtTime(ts) {
+      if (!ts) return '';
+      const d = new Date(ts);
+      return `${d.getMonth() + 1}月${d.getDate()}日 ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    }
+
+    function fmtRel(ts) {
+      if (!ts) return '';
+      const diff = Date.now() - ts;
+      if (diff < 60000) return '刚刚';
+      if (diff < 3600000) return `${Math.floor(diff / 60000)} 分钟前`;
+      if (diff < 86400000) return `${Math.floor(diff / 3600000)} 小时前`;
+      const d = new Date(ts);
+      const now = new Date();
+      const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      if (day === today - 86400000) return '昨天';
+      if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1}月${d.getDate()}日`;
+      return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+    }
+
+    function fmtDue(ts) {
+      if (!ts) return '';
+      const today = startOfDay(Date.now());
+      const day = startOfDay(ts);
+      const diff = Math.round((day - today) / 86400000);
+      if (diff === 0) return '今天';
+      if (diff === 1) return '明天';
+      if (diff === -1) return '昨天';
+      const d = new Date(ts);
+      return `${d.getMonth() + 1}月${d.getDate()}日`;
+    }
+
+    function fmtRemind(ts) {
+      if (!ts) return '';
+      const d = new Date(ts);
+      const today = startOfDay(Date.now());
+      const day = startOfDay(ts);
+      const diff = Math.round((day - today) / 86400000);
+      const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+      if (diff === 0) return `今天 ${hm}`;
+      if (diff === 1) return `明天 ${hm}`;
+      if (diff === -1) return `昨天 ${hm}`;
+      return `${d.getMonth() + 1}月${d.getDate()}日 ${hm}`;
+    }
+
+    function dueClass(ts) {
+      if (!ts) return '';
+      const today = startOfDay(Date.now());
+      const day = startOfDay(ts);
+      if (day < today) return 'overdue';
+      if (day === today) return 'today';
+      return '';
+    }
+
+    function toDateInput(ts) {
+      if (!ts) return '';
+      const d = new Date(ts);
+      return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    }
+
+    function fromDateInput(value) {
+      if (!value) return null;
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+      if (!match) return null;
+      return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).getTime();
+    }
+
+    function toDateTimeInput(ts) {
+      if (!ts) return '';
+      const d = new Date(ts);
+      return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    }
+
+    function fromDateTimeInput(value) {
+      if (!value) return null;
+      const t = Date.parse(value);
+      return Number.isFinite(t) ? t : null;
+    }
+
+    function sortNotes(notes) {
+      return notes.slice().sort((a, b) => {
+        if (!!b.pinned !== !!a.pinned) return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
+        return b.updatedAt - a.updatedAt;
+      });
+    }
+
+    function sortTodos(todos) {
+      return todos.slice().sort((a, b) => {
+        if (!!a.done !== !!b.done) return (a.done ? 1 : 0) - (b.done ? 1 : 0);
+        if (!!a.dueAt !== !!b.dueAt) return (a.dueAt ? 0 : 1) - (b.dueAt ? 0 : 1);
+        if (a.dueAt && b.dueAt) return a.dueAt - b.dueAt;
+        const rank = { high: 0, normal: 1, low: 2 };
+        const r = (rank[a.priority] ?? 1) - (rank[b.priority] ?? 1);
+        if (r !== 0) return r;
+        return b.createdAt - a.createdAt;
+      });
+    }
+
+    function matchesNote(note, q) {
+      return `${noteTitle(note)}\n${note.content || ''}\n${(note.tags || []).join(' ')}`.toLowerCase().includes(q);
+    }
+
+    function matchesTodo(todo, q) {
+      return `${todoTitle(todo)}\n${todo.note || ''}\n${(todo.tags || []).join(' ')}`.toLowerCase().includes(q);
+    }
+
+    async function toggleTodo(todo) {
+      try {
+        await store.mutate('PATCH', `/todos/${encodeURIComponent(todo.id)}`, { done: !todo.done });
+      } catch (error) {
+        store.notify(`操作失败：${error.message}`);
+      }
+    }
+
+    /* ------------------------------------------------------------ */
+    /* icons                                                         */
+    /* ------------------------------------------------------------ */
+
+    function SvgIcon({ size = 16, children }) {
+      return h(
+        'svg',
+        {
+          width: size,
+          height: size,
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.8,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          'aria-hidden': true,
+        },
+        children,
+      );
+    }
+
+    function NotebookIcon({ size = 16 }) {
+      return h(
+        SvgIcon,
+        { size },
+        h('path', { d: 'M6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5v-13A2.5 2.5 0 0 1 6.5 3Z' }),
+        h('path', { d: 'M8 7.5h8M8 11.5h8M8 15.5h5' }),
+      );
+    }
+
+    function PanelIcon({ size = 18, active = false }) {
+      return h(
+        SvgIcon,
+        { size },
+        h('path', { d: 'M6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5v-13A2.5 2.5 0 0 1 6.5 3Z', fill: active ? 'currentColor' : 'none', fillOpacity: active ? 0.12 : 0 }),
+        h('path', { d: 'M4 7.5h2.5M4 12h2.5M4 16.5h2.5M9 7.5h7M9 12h7M9 16.5h4' }),
+      );
+    }
+
+    function PlusIcon({ size = 14 }) {
+      return h(SvgIcon, { size }, h('path', { d: 'M12 5v14M5 12h14' }));
+    }
+
+    function SearchIcon({ size = 14 }) {
+      return h(SvgIcon, { size }, h('circle', { cx: 11, cy: 11, r: 6 }), h('path', { d: 'M20 20l-3.6-3.6' }));
+    }
+
+    function CloseIcon({ size = 14 }) {
+      return h(SvgIcon, { size }, h('path', { d: 'M6 6l12 12M18 6L6 18' }));
+    }
+
+    function PinIcon({ size = 14 }) {
+      return h(SvgIcon, { size }, h('path', { d: 'M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6z' }));
+    }
+
+    function TrashIcon({ size = 14 }) {
+      return h(SvgIcon, { size }, h('path', { d: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13' }));
+    }
+
+    function CheckIcon({ size = 12 }) {
+      return h(SvgIcon, { size }, h('path', { d: 'M5 12l5 5L20 7' }));
+    }
+
+    function CalendarIcon({ size = 12 }) {
+      return h(SvgIcon, { size }, h('rect', { x: 3, y: 5, width: 18, height: 16, rx: 2 }), h('path', { d: 'M8 3v4M16 3v4M3 10h18' }));
+    }
+
+    function BellIcon({ size = 12 }) {
+      return h(
+        SvgIcon,
+        { size },
+        h('path', { d: 'M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9' }),
+        h('path', { d: 'M10 21a2 2 0 0 0 4 0' }),
+      );
+    }
+
+    function DownloadIcon({ size = 14 }) {
+      return h(SvgIcon, { size }, h('path', { d: 'M12 3v12' }), h('path', { d: 'M7 10l5 5 5-5' }), h('path', { d: 'M5 21h14' }));
+    }
+
+    function PencilIcon({ size = 18 }) {
+      return h(SvgIcon, { size }, h('path', { d: 'M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z' }), h('path', { d: 'M14 6l4 4' }));
+    }
+
+    /* ------------------------------------------------------------ */
+    /* styles                                                        */
+    /* ------------------------------------------------------------ */
+
+    const CSS = `
+.fn-page,.fn-page *,.fn-dock,.fn-dock *{box-sizing:border-box}
+.fn-page{display:flex;flex:1 1 auto;height:100%;min-height:0;overflow:hidden;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:13px;line-height:1.5;font-family:inherit}
+.fn-side{width:300px;flex:0 0 300px;display:flex;flex-direction:column;min-height:0;background:color-mix(in srgb, var(--dsw-alias-bg-layer-1) 94%, transparent);border-right:1px solid var(--dsw-alias-border-l1)}
+.fn-side-head{display:flex;align-items:center;justify-content:space-between;padding:16px 14px 10px;gap:8px}
+.fn-brand{display:flex;align-items:center;gap:10px;min-width:0}
+.fn-brand-icon{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg, var(--dsw-alias-brand-primary), color-mix(in srgb, var(--dsw-alias-brand-primary) 55%, #7c3aed));color:#fff;flex:0 0 auto;box-shadow:0 4px 12px color-mix(in srgb, var(--dsw-alias-brand-primary) 35%, transparent)}
+.fn-title{font-size:15px;font-weight:650;letter-spacing:.2px}
+.fn-sub{font-size:11px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fn-icon-btn{width:28px;height:28px;border-radius:8px;border:none;background:transparent;color:var(--dsw-alias-label-secondary);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;padding:0;transition:background .15s,color .15s}
+.fn-icon-btn:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+.fn-tabs{display:flex;gap:4px;padding:2px 12px 10px}
+.fn-tab{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;border:none;border-radius:10px;background:transparent;color:var(--dsw-alias-label-secondary);font-size:12.5px;cursor:pointer;font-weight:500;font-family:inherit;transition:background .15s,color .15s,box-shadow .15s}
+.fn-tab:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+.fn-tab.active{background:var(--dsw-alias-bg-base);color:var(--dsw-alias-brand-primary);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.08), inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-brand-primary) 22%, transparent)}
+.fn-count{font-size:10.5px;padding:0 6px;border-radius:999px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);line-height:17px;min-width:17px;text-align:center}
+.fn-tab.active .fn-count{background:color-mix(in srgb, var(--dsw-alias-brand-primary) 16%, transparent);color:var(--dsw-alias-brand-primary)}
+.fn-search{position:relative;margin:0 12px 8px}
+.fn-search svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--dsw-alias-label-secondary);pointer-events:none}
+.fn-search input{width:100%;height:32px;padding:0 10px 0 32px;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:12.5px;outline:none;font-family:inherit;transition:border-color .15s,box-shadow .15s}
+.fn-search input:focus{border-color:var(--dsw-alias-brand-primary);box-shadow:0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent)}
+.fn-tags{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 10px}
+.fn-chip{height:26px;padding:0 10px;border-radius:999px;border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);font-size:11.5px;cursor:pointer;font-family:inherit;transition:background .15s,color .15s,border-color .15s}
+.fn-chip:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+.fn-chip.active{background:color-mix(in srgb, var(--dsw-alias-brand-primary) 13%, transparent);border-color:transparent;color:var(--dsw-alias-brand-primary);font-weight:600}
+.fn-toolbar{display:flex;gap:8px;padding:0 12px 8px}
+.fn-btn{height:32px;padding:0 12px;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:12.5px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;font-family:inherit;transition:background .15s,border-color .15s,box-shadow .15s,filter .15s}
+.fn-btn:hover{background:var(--dsw-alias-bg-layer-2);border-color:color-mix(in srgb, var(--dsw-alias-brand-primary) 30%, var(--dsw-alias-border-l1))}
+.fn-btn.primary{background:linear-gradient(180deg, color-mix(in srgb, var(--dsw-alias-brand-primary) 88%, #fff), var(--dsw-alias-brand-primary));border-color:transparent;color:#fff;box-shadow:0 2px 8px color-mix(in srgb, var(--dsw-alias-brand-primary) 28%, transparent)}
+.fn-btn.primary:hover{filter:brightness(1.06)}
+.fn-btn.danger{color:var(--dsw-alias-state-error-primary);border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 40%, transparent)}
+.fn-btn.danger:hover{background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent)}
+.fn-btn.ghost{border-color:transparent;background:transparent;color:var(--dsw-alias-label-secondary)}
+.fn-btn.ghost:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+.fn-btn:disabled{opacity:.5;cursor:default}
+.fn-new{flex:1}
+.fn-list{flex:1;min-height:0;overflow-y:auto;padding:2px 8px 12px}
+.fn-list::-webkit-scrollbar{width:8px}
+.fn-list::-webkit-scrollbar-thumb{background:var(--dsw-alias-border-l2);border-radius:8px;border:2px solid transparent;background-clip:content-box}
+.fn-item{display:block;width:100%;text-align:left;border:1px solid transparent;background:transparent;border-radius:12px;padding:10px 12px;margin-bottom:4px;cursor:pointer;color:inherit;position:relative;font-family:inherit;font-size:inherit;transition:background .15s,border-color .15s}
+.fn-item:hover{background:var(--dsw-alias-bg-layer-2);border-color:var(--dsw-alias-border-l1)}
+.fn-item.active{background:color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent);border-color:color-mix(in srgb, var(--dsw-alias-brand-primary) 24%, transparent)}
+.fn-item.active::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:2.5px;border-radius:2px;background:var(--dsw-alias-brand-primary)}
+.fn-item.done{opacity:.62}
+.fn-item.done:hover{opacity:.82}
+.fn-item-title{font-size:12.5px;font-weight:550;display:flex;align-items:center;gap:6px;line-height:1.35}
+.fn-item-title span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fn-item-snippet{font-size:11.5px;color:var(--dsw-alias-label-secondary);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;word-break:break-word}
+.fn-item-meta{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:10.5px;color:var(--dsw-alias-label-secondary);flex-wrap:wrap}
+.fn-tag{display:inline-block;padding:0 6px;border-radius:999px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-size:10px;line-height:16px}
+.fn-dot{width:6px;height:6px;border-radius:50%;flex:0 0 auto;display:inline-block}
+.fn-due{font-size:10.5px;display:inline-flex;align-items:center;gap:2px}
+.fn-due.overdue{color:var(--dsw-alias-state-error-primary)}
+.fn-due.today{color:var(--dsw-alias-state-warn-primary)}
+.fn-remind-tag{font-size:10.5px;display:inline-flex;align-items:center;gap:2px;color:var(--dsw-alias-label-secondary)}
+.fn-todo-check{width:16px;height:16px;border-radius:5px;border:1.5px solid var(--dsw-alias-border-l2);background:transparent;display:inline-flex;align-items:center;justify-content:center;padding:0;cursor:pointer;color:#fff;flex:0 0 auto;transition:border-color .15s,background .15s}
+.fn-todo-check:hover{border-color:var(--dsw-alias-brand-primary)}
+.fn-todo-check.done{background:var(--dsw-alias-state-success-primary);border-color:var(--dsw-alias-state-success-primary)}
+.fn-todo-check.large{width:20px;height:20px;border-radius:6px}
+.fn-todo-title{font-size:12.5px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fn-todo-title.done{text-decoration:line-through;color:var(--dsw-alias-label-secondary)}
+.fn-item.done .fn-todo-title{text-decoration:line-through;color:var(--dsw-alias-label-secondary)}
+.fn-empty-list{padding:26px 14px;text-align:center;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.8}
+.fn-empty-list svg{margin:0 auto 8px;display:block;opacity:.5}
+.fn-side-foot{padding:8px 14px 12px;border-top:1px solid var(--dsw-alias-border-l1);font-size:11px;color:var(--dsw-alias-label-secondary);display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:36px}
+.fn-main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--dsw-alias-bg-base)}
+.fn-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:32px;text-align:center;color:var(--dsw-alias-label-secondary)}
+.fn-empty-art{width:80px;height:80px;border-radius:24px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg, color-mix(in srgb, var(--dsw-alias-brand-primary) 14%, transparent), color-mix(in srgb, var(--dsw-alias-brand-primary) 4%, transparent));color:var(--dsw-alias-brand-primary);box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-brand-primary) 18%, transparent)}
+.fn-empty-title{font-size:16px;font-weight:650;color:var(--dsw-alias-label-primary)}
+.fn-empty-sub{font-size:12.5px;max-width:340px;line-height:1.7}
+.fn-empty-actions{display:flex;gap:8px;margin-top:4px}
+.fn-editor{flex:1;min-height:0;display:flex;flex-direction:column}
+.fn-editor-head{display:flex;align-items:center;gap:8px;padding:16px 22px 8px;flex:0 0 auto}
+.fn-grow{flex:1;min-width:0}
+.fn-editor-title{width:100%;border:none;background:transparent;color:var(--dsw-alias-label-primary);font-size:19px;font-weight:650;outline:none;padding:0;line-height:1.4;font-family:inherit}
+.fn-editor-title::placeholder{color:var(--dsw-alias-label-secondary);opacity:.7}
+.fn-editor-title.done{text-decoration:line-through;color:var(--dsw-alias-label-secondary)}
+.fn-editor-body{flex:1;min-height:0;overflow-y:auto;padding:0 22px 22px;display:flex;flex-direction:column;gap:10px}
+.fn-editor-body textarea{flex:1;min-height:180px;width:100%;resize:none;border:none;background:transparent;color:var(--dsw-alias-label-primary);font-size:13.5px;line-height:1.9;outline:none;font-family:inherit;padding:0}
+.fn-editor-body textarea::placeholder{color:var(--dsw-alias-label-secondary);opacity:.6}
+.fn-field-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.fn-input{height:32px;padding:0 10px;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-size:12.5px;outline:none;font-family:inherit;transition:border-color .15s,box-shadow .15s}
+.fn-input:focus{border-color:var(--dsw-alias-brand-primary);box-shadow:0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent)}
+.fn-meta-line{display:flex;align-items:center;gap:10px;font-size:11px;color:var(--dsw-alias-label-secondary);padding:2px 0}
+.fn-saved{color:var(--dsw-alias-state-success-primary)}
+.fn-dirty{color:var(--dsw-alias-state-warn-primary)}
+.fn-pill{height:28px;padding:0 12px;border-radius:999px;border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);font-size:12px;cursor:pointer;font-family:inherit;transition:background .15s,color .15s,border-color .15s}
+.fn-pill:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+.fn-pill.active{background:color-mix(in srgb, var(--dsw-alias-brand-primary) 14%, transparent);border-color:transparent;color:var(--dsw-alias-brand-primary);font-weight:600}
+.fn-hint{font-size:11px;color:var(--dsw-alias-label-secondary);line-height:1.6}
+.fn-dock{position:fixed;inset:0;pointer-events:none;z-index:40}
+.fn-dock-btn{position:fixed;width:44px;height:44px;border-radius:50%;border:1px solid color-mix(in srgb, var(--dsw-alias-brand-primary) 35%, transparent);background:linear-gradient(180deg, var(--dsw-alias-bg-layer-1), var(--dsw-alias-bg-base));color:var(--dsw-alias-brand-primary);box-shadow:0 8px 24px rgba(0,0,0,.24);display:flex;align-items:center;justify-content:center;cursor:grab;pointer-events:auto;user-select:none;touch-action:none;padding:0;transition:box-shadow .15s,transform .15s}
+.fn-dock-btn:hover{box-shadow:0 10px 28px rgba(0,0,0,.3);transform:translateY(-1px)}
+.fn-dock-btn:active{cursor:grabbing}
+.fn-dock-card{position:fixed;width:340px;max-width:calc(100vw - 24px);background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l1);border-radius:16px;box-shadow:0 22px 60px rgba(0,0,0,.32);padding:14px;pointer-events:auto;display:flex;flex-direction:column;gap:10px;color:var(--dsw-alias-label-primary);overflow:hidden}
+.fn-dock-head{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:650}
+.fn-dock-head-title{display:flex;align-items:center;gap:8px}
+.fn-dock-head-icon{width:24px;height:24px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb, var(--dsw-alias-brand-primary) 14%, transparent);color:var(--dsw-alias-brand-primary)}
+.fn-dock-card textarea{width:100%;min-height:96px;max-height:200px;resize:none;border-radius:12px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);padding:10px 12px;font-size:12.5px;line-height:1.65;outline:none;font-family:inherit;transition:border-color .15s,box-shadow .15s}
+.fn-dock-card textarea:focus{border-color:var(--dsw-alias-brand-primary);box-shadow:0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent)}
+.fn-dock-actions{display:flex;gap:8px;align-items:center}
+.fn-dock-actions .fn-btn{flex:1;height:34px}
+.fn-dock-flash{font-size:11.5px;color:var(--dsw-alias-state-success-primary);min-height:18px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fn-toast-wrap{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;pointer-events:none;z-index:70}
+.fn-toast{pointer-events:auto;min-width:250px;max-width:340px;background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l1);border-left:3px solid var(--dsw-alias-brand-primary);border-radius:12px;box-shadow:0 14px 36px rgba(0,0,0,.3);padding:10px 12px;display:flex;gap:10px;align-items:flex-start;animation:fn-toast-in .18s ease-out}
+.fn-toast-icon{color:var(--dsw-alias-brand-primary);flex:0 0 auto;margin-top:1px}
+.fn-toast-body{flex:1;min-width:0}
+.fn-toast-title{font-size:12.5px;font-weight:600;line-height:1.4;word-break:break-word}
+.fn-toast-sub{font-size:11.5px;color:var(--dsw-alias-label-secondary);margin-top:2px;word-break:break-word;line-height:1.5}
+@keyframes fn-toast-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+`;
+
+    function injectStyles() {
+      const style = document.createElement('style');
+      style.setAttribute('data-dsh-plugin', 'fm-notebook');
+      style.textContent = CSS;
+      document.head.appendChild(style);
+      return () => {
+        try {
+          style.remove();
+        } catch {
+          /* ignore */
+        }
+      };
+    }
+
+    /* ------------------------------------------------------------ */
+    /* sidebar list items                                            */
+    /* ------------------------------------------------------------ */
+
+    function NoteItem({ note, active, onSelect }) {
+      const title = noteTitle(note);
+      const snippet = (note.content || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+      const tags = note.tags || [];
+      return h(
+        'button',
+        { className: `fn-item${active ? ' active' : ''}`, onClick: onSelect, title },
+        h('div', { className: 'fn-item-title' }, note.pinned ? h(PinIcon, { size: 12 }) : null, h('span', null, title)),
+        snippet ? h('div', { className: 'fn-item-snippet' }, snippet) : null,
+        h(
+          'div',
+          { className: 'fn-item-meta' },
+          h('span', null, fmtRel(note.updatedAt)),
+          tags.slice(0, 3).map((tag) => h('span', { key: tag, className: 'fn-tag' }, `#${tag}`)),
+        ),
+      );
+    }
+
+    function TodoItem({ todo, active, onSelect }) {
+      const title = todoTitle(todo);
+      const due = todo.dueAt ? fmtDue(todo.dueAt) : '';
+      const tags = todo.tags || [];
+      return h(
+        'div',
+        {
+          className: `fn-item${active ? ' active' : ''}${todo.done ? ' done' : ''}`,
+          onClick: onSelect,
+          role: 'button',
+          tabIndex: 0,
+          onKeyDown: (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              onSelect();
+            }
+          },
+          title,
+        },
+        h(
+          'div',
+          { className: 'fn-item-title' },
+          h(
+            'button',
+            {
+              className: `fn-todo-check${todo.done ? ' done' : ''}`,
+              title: todo.done ? '标记为未完成' : '标记为完成',
+              onClick: (event) => {
+                event.stopPropagation();
+                toggleTodo(todo);
+              },
+            },
+            todo.done ? h(CheckIcon, { size: 11 }) : null,
+          ),
+          h('span', { className: `fn-todo-title${todo.done ? ' done' : ''}` }, title),
+        ),
+        h(
+          'div',
+          { className: 'fn-item-meta' },
+          todo.dueAt ? h('span', { className: `fn-due ${dueClass(todo.dueAt)}` }, h(CalendarIcon, { size: 11 }), ' ', due) : null,
+          todo.remindAt ? h('span', { className: 'fn-remind-tag', title: todo.reminded ? '已提醒' : '到点提醒' }, h(BellIcon, { size: 11 }), ' ', fmtRemind(todo.remindAt)) : null,
+          todo.priority !== 'normal'
+            ? h('span', {
+                className: 'fn-dot',
+                style: { background: todo.priority === 'high' ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-state-idle-primary)' },
+              })
+            : null,
+          todo.priority !== 'normal' ? h('span', null, todo.priority === 'high' ? '高优先' : '低优先') : null,
+          h('span', null, fmtRel(todo.createdAt)),
+          tags.slice(0, 3).map((tag) => h('span', { key: tag, className: 'fn-tag' }, `#${tag}`)),
+        ),
+      );
+    }
+
+    /* ------------------------------------------------------------ */
+    /* editors                                                       */
+    /* ------------------------------------------------------------ */
+
+    function EmptyState({ onNewNote, onNewTodo }) {
+      return h(
+        'div',
+        { className: 'fn-empty' },
+        h('div', { className: 'fn-empty-art' }, h(NotebookIcon, { size: 34 })),
+        h('div', { className: 'fn-empty-title' }, '把灵感先记下来'),
+        h('div', { className: 'fn-empty-sub' }, '工作里冒出来的想法、下一步计划、待办，都可以先扔进来。也可以直接对我说「记到记事本」，我帮你保存。'),
+        h(
+          'div',
+          { className: 'fn-empty-actions' },
+          h('button', { className: 'fn-btn primary', onClick: onNewNote }, h(PlusIcon, { size: 14 }), '写一条记事'),
+          h('button', { className: 'fn-btn', onClick: onNewTodo }, h(PlusIcon, { size: 14 }), '加一个待办'),
+        ),
+        h('div', { className: 'fn-empty-sub', style: { fontSize: 11.5, marginTop: 6 } }, '小提示：右下角有一个悬浮的快速记录按钮，任何时候都能随手记。'),
+      );
+    }
+
+    function NoteEditor({ note, isNew, onSaved, onDeleted }) {
+      const [title, setTitle] = useState(note ? note.title || '' : '');
+      const [content, setContent] = useState(note ? note.content || '' : '');
+      const [tagsText, setTagsText] = useState(note ? (note.tags || []).join('，') : '');
+      const [pinned, setPinned] = useState(note ? !!note.pinned : false);
+      const [busy, setBusy] = useState(false);
+      const [confirmDel, setConfirmDel] = useState(false);
+      const [savedAt, setSavedAt] = useState(0);
+
+      const base = note
+        ? { title: note.title || '', content: note.content || '', tags: (note.tags || []).join('，'), pinned: !!note.pinned }
+        : { title: '', content: '', tags: '', pinned: false };
+      const dirty = title !== base.title || content !== base.content || tagsText !== base.tags || pinned !== base.pinned;
+      const canSave = isNew ? content.trim().length > 0 : dirty;
+
+      async function save() {
+        if (busy) return;
+        if (isNew && !content.trim()) {
+          store.notify('先写点内容再保存');
+          return;
+        }
+        if (!isNew && !dirty) return;
+        setBusy(true);
+        try {
+          const payload = { title, content, tags: parseTags(tagsText), pinned };
+          if (isNew) {
+            const result = await store.mutate('POST', '/notes', payload);
+            if (result && result.note) onSaved(result.note);
+            store.notify('已保存');
+          } else {
+            await store.mutate('PATCH', `/notes/${encodeURIComponent(note.id)}`, payload);
+            setSavedAt(Date.now());
+            store.notify('已保存');
+          }
+        } catch (error) {
+          store.notify(`保存失败：${error.message}`);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      async function remove() {
+        if (isNew) {
+          onDeleted();
+          return;
+        }
+        if (!confirmDel) {
+          setConfirmDel(true);
+          setTimeout(() => setConfirmDel(false), 3000);
+          return;
+        }
+        try {
+          await store.mutate('DELETE', `/notes/${encodeURIComponent(note.id)}`);
+          onDeleted();
+          store.notify('已删除');
+        } catch (error) {
+          store.notify(`删除失败：${error.message}`);
+        }
+      }
+
+      async function toTodo() {
+        const text = content.trim();
+        if (!text) {
+          store.notify('记事是空的，没法转待办');
+          return;
+        }
+        try {
+          const first = (title.trim() || firstLine(text)).slice(0, 120);
+          const rest = text.split('\n').slice(1).join('\n').trim();
+          await store.mutate('POST', '/todos', { title: first, note: rest, dueAt: null, priority: 'normal', tags: parseTags(tagsText) });
+          store.notify('已转成待办');
+        } catch (error) {
+          store.notify(`转换失败：${error.message}`);
+        }
+      }
+
+      function onKeyDown(event) {
+        if ((event.ctrlKey || event.metaKey) && (event.key === 's' || event.key === 'S')) {
+          event.preventDefault();
+          save();
+        }
+      }
+
+      return h(
+        'div',
+        { className: 'fn-editor', onKeyDown },
+        h(
+          'div',
+          { className: 'fn-editor-head' },
+          h('input', {
+            className: 'fn-editor-title fn-grow',
+            value: title,
+            placeholder: '标题（可留空）',
+            onChange: (event) => setTitle(event.target.value),
+            spellCheck: false,
+          }),
+          h(
+            'button',
+            {
+              className: 'fn-icon-btn',
+              title: pinned ? '取消置顶' : '置顶',
+              onClick: () => setPinned((value) => !value),
+              style: pinned ? { color: 'var(--dsw-alias-brand-primary)' } : undefined,
+            },
+            h(PinIcon, { size: 15 }),
+          ),
+          h(
+            'button',
+            {
+              className: 'fn-icon-btn',
+              title: '删除',
+              onClick: remove,
+              style: { color: confirmDel ? 'var(--dsw-alias-state-error-primary)' : undefined },
+            },
+            h(TrashIcon, { size: 15 }),
+          ),
+        ),
+        h(
+          'div',
+          { className: 'fn-editor-body' },
+          h('textarea', {
+            value: content,
+            placeholder: '想到什么就写下来…',
+            onChange: (event) => setContent(event.target.value),
+            spellCheck: false,
+          }),
+          h(
+            'div',
+            { className: 'fn-field-row' },
+            h('input', {
+              className: 'fn-input fn-grow',
+              value: tagsText,
+              placeholder: '标签，用逗号分隔（例如：灵感，下一步）',
+              onChange: (event) => setTagsText(event.target.value),
+              spellCheck: false,
+            }),
+          ),
+          h(
+            'div',
+            { className: 'fn-meta-line' },
+            h('span', null, note ? `更新于 ${fmtTime(note.updatedAt)}` : '新记事'),
+            h('span', null, '·'),
+            h('span', null, 'Ctrl+S 保存'),
+            h('span', { style: { flex: 1 } }),
+            dirty
+              ? h('span', { className: 'fn-dirty' }, '有改动未保存')
+              : savedAt
+                ? h('span', { className: 'fn-saved' }, '已保存')
+                : null,
+          ),
+          h(
+            'div',
+            { className: 'fn-field-row' },
+            h('button', { className: 'fn-btn primary', onClick: save, disabled: busy || !canSave }, busy ? '保存中…' : '保存'),
+            h('button', { className: 'fn-btn', onClick: toTodo, disabled: isNew }, '转为待办'),
+            confirmDel ? h('button', { className: 'fn-btn danger', onClick: remove }, '确认删除') : null,
+          ),
+        ),
+      );
+    }
+
+    function TodoEditor({ todo, isNew, onSaved, onDeleted }) {
+      const [title, setTitle] = useState(todo ? todo.title || '' : '');
+      const [note, setNote] = useState(todo ? todo.note || '' : '');
+      const [due, setDue] = useState(todo ? toDateInput(todo.dueAt) : '');
+      const [remind, setRemind] = useState(todo ? toDateTimeInput(todo.remindAt) : '');
+      const [tagsText, setTagsText] = useState(todo ? (todo.tags || []).join('，') : '');
+      const [priority, setPriority] = useState(todo ? todo.priority || 'normal' : 'normal');
+      const [done, setDone] = useState(todo ? !!todo.done : false);
+      const [busy, setBusy] = useState(false);
+      const [confirmDel, setConfirmDel] = useState(false);
+      const [savedAt, setSavedAt] = useState(0);
+
+      const base = todo
+        ? {
+            title: todo.title || '',
+            note: todo.note || '',
+            due: toDateInput(todo.dueAt),
+            remind: toDateTimeInput(todo.remindAt),
+            tags: (todo.tags || []).join('，'),
+            priority: todo.priority || 'normal',
+          }
+        : { title: '', note: '', due: '', remind: '', tags: '', priority: 'normal' };
+      const dirty =
+        title !== base.title ||
+        note !== base.note ||
+        due !== base.due ||
+        remind !== base.remind ||
+        tagsText !== base.tags ||
+        priority !== base.priority;
+      const canSave = isNew ? title.trim().length > 0 : dirty;
+
+      async function save() {
+        if (busy) return;
+        if (isNew && !title.trim()) {
+          store.notify('先写待办标题');
+          return;
+        }
+        if (!isNew && !dirty) return;
+        setBusy(true);
+        try {
+          const payload = {
+            title: title.trim(),
+            note,
+            dueAt: fromDateInput(due),
+            remindAt: fromDateTimeInput(remind),
+            tags: parseTags(tagsText),
+            priority,
+          };
+          if (isNew) {
+            const result = await store.mutate('POST', '/todos', payload);
+            if (result && result.todo) onSaved(result.todo);
+            store.notify('已添加待办');
+          } else {
+            await store.mutate('PATCH', `/todos/${encodeURIComponent(todo.id)}`, payload);
+            setSavedAt(Date.now());
+            store.notify('已保存');
+          }
+        } catch (error) {
+          store.notify(`保存失败：${error.message}`);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      async function toggleDone() {
+        const next = !done;
+        setDone(next);
+        if (isNew) return;
+        try {
+          await store.mutate('PATCH', `/todos/${encodeURIComponent(todo.id)}`, { done: next });
+        } catch (error) {
+          setDone(!next);
+          store.notify(`操作失败：${error.message}`);
+        }
+      }
+
+      async function remove() {
+        if (isNew) {
+          onDeleted();
+          return;
+        }
+        if (!confirmDel) {
+          setConfirmDel(true);
+          setTimeout(() => setConfirmDel(false), 3000);
+          return;
+        }
+        try {
+          await store.mutate('DELETE', `/todos/${encodeURIComponent(todo.id)}`);
+          onDeleted();
+          store.notify('已删除');
+        } catch (error) {
+          store.notify(`删除失败：${error.message}`);
+        }
+      }
+
+      function onKeyDown(event) {
+        if ((event.ctrlKey || event.metaKey) && (event.key === 's' || event.key === 'S')) {
+          event.preventDefault();
+          save();
+        }
+      }
+
+      return h(
+        'div',
+        { className: 'fn-editor', onKeyDown },
+        h(
+          'div',
+          { className: 'fn-editor-head' },
+          h(
+            'button',
+            { className: `fn-todo-check large${done ? ' done' : ''}`, title: done ? '标记为未完成' : '标记为完成', onClick: toggleDone },
+            done ? h(CheckIcon, { size: 13 }) : null,
+          ),
+          h('input', {
+            className: `fn-editor-title fn-grow${done ? ' done' : ''}`,
+            value: title,
+            placeholder: '待办标题',
+            onChange: (event) => setTitle(event.target.value),
+            spellCheck: false,
+          }),
+          h(
+            'button',
+            {
+              className: 'fn-icon-btn',
+              title: '删除',
+              onClick: remove,
+              style: { color: confirmDel ? 'var(--dsw-alias-state-error-primary)' : undefined },
+            },
+            h(TrashIcon, { size: 15 }),
+          ),
+        ),
+        h(
+          'div',
+          { className: 'fn-editor-body' },
+          h('textarea', {
+            value: note,
+            placeholder: '补充说明（可选）',
+            onChange: (event) => setNote(event.target.value),
+            spellCheck: false,
+          }),
+          h(
+            'div',
+            { className: 'fn-field-row' },
+            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, '截止日期'),
+            h('input', { className: 'fn-input', type: 'date', value: due, onChange: (event) => setDue(event.target.value) }),
+            due ? h('button', { className: 'fn-btn ghost', onClick: () => setDue('') }, '清除') : null,
+          ),
+          h(
+            'div',
+            { className: 'fn-field-row' },
+            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, '提醒时间'),
+            h('input', { className: 'fn-input', type: 'datetime-local', value: remind, onChange: (event) => setRemind(event.target.value) }),
+            remind ? h('button', { className: 'fn-btn ghost', onClick: () => setRemind('') }, '清除') : null,
+          ),
+          h('div', { className: 'fn-hint' }, '到点后会在窗口右下角弹出提醒（DSH 开着时才会响）。'),
+          h(
+            'div',
+            { className: 'fn-field-row' },
+            h('input', {
+              className: 'fn-input fn-grow',
+              value: tagsText,
+              placeholder: '标签，用逗号分隔',
+              onChange: (event) => setTagsText(event.target.value),
+              spellCheck: false,
+            }),
+          ),
+          h(
+            'div',
+            { className: 'fn-field-row' },
+            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, '优先级'),
+            ['low', 'normal', 'high'].map((value) =>
+              h(
+                'button',
+                { key: value, className: `fn-pill${priority === value ? ' active' : ''}`, onClick: () => setPriority(value) },
+                value === 'low' ? '低' : value === 'normal' ? '普通' : '高',
+              ),
+            ),
+            h('span', { style: { flex: 1 } }),
+            dirty
+              ? h('span', { className: 'fn-dirty', style: { fontSize: 11 } }, '有改动未保存')
+              : savedAt
+                ? h('span', { className: 'fn-saved', style: { fontSize: 11 } }, '已保存')
+                : null,
+          ),
+          h(
+            'div',
+            { className: 'fn-field-row' },
+            h('button', { className: 'fn-btn primary', onClick: save, disabled: busy || !canSave }, busy ? '保存中…' : isNew ? '添加' : '保存'),
+            confirmDel ? h('button', { className: 'fn-btn danger', onClick: remove }, '确认删除') : null,
+          ),
+        ),
+      );
+    }
+
+    /* ------------------------------------------------------------ */
+    /* main page                                                     */
+    /* ------------------------------------------------------------ */
+
+    function NotebookPage({ onClose }) {
+      const snap = useStore();
+      const [tab, setTab] = useState('notes');
+      const [query, setQuery] = useState('');
+      const [tagFilter, setTagFilter] = useState(null);
+      const [sel, setSel] = useState(null);
+
+      const notes = useMemo(() => sortNotes(snap.notes), [snap.notes]);
+      const todos = useMemo(() => sortTodos(snap.todos), [snap.todos]);
+      const q = query.trim().toLowerCase();
+
+      const tagSource = tab === 'notes' ? snap.notes : snap.todos;
+      const allTags = useMemo(() => {
+        const set = new Set();
+        for (const item of tagSource) {
+          for (const tag of item.tags || []) set.add(tag);
+        }
+        return Array.from(set).sort((a, b) => a.localeCompare(b, 'zh'));
+      }, [tagSource]);
+
+      const visibleNotes = useMemo(() => {
+        let list = notes;
+        if (q) list = list.filter((item) => matchesNote(item, q));
+        if (tagFilter) list = list.filter((item) => (item.tags || []).includes(tagFilter));
+        return list;
+      }, [notes, q, tagFilter]);
+
+      const visibleTodos = useMemo(() => {
+        let list = todos;
+        if (q) list = list.filter((item) => matchesTodo(item, q));
+        if (tagFilter) list = list.filter((item) => (item.tags || []).includes(tagFilter));
+        return list;
+      }, [todos, q, tagFilter]);
+
+      const openCount = snap.todos.filter((item) => !item.done).length;
+
+      const current =
+        sel && sel.id
+          ? sel.kind === 'note'
+            ? snap.notes.find((item) => item.id === sel.id)
+            : snap.todos.find((item) => item.id === sel.id)
+          : null;
+
+      const list = tab === 'notes' ? visibleNotes : visibleTodos;
+
+      function switchTab(next) {
+        setTab(next);
+        setTagFilter(null);
+        if (sel && sel.kind !== next) setSel(null);
+      }
+
+      function startNew() {
+        setSel({ kind: tab === 'notes' ? 'note' : 'todo', id: null });
+      }
+
+      function selectItem(kind, id) {
+        setSel({ kind, id });
+      }
+
+      function exportMarkdown() {
+        const stamp = fmtTime(Date.now());
+        let body = '';
+        let name = '';
+        if (tab === 'notes') {
+          name = '记事';
+          body = visibleNotes
+            .map((n) => {
+              const meta = [];
+              if ((n.tags || []).length) meta.push(`标签：${n.tags.map((t) => `#${t}`).join(' ')}`);
+              meta.push(`更新：${fmtTime(n.updatedAt)}`);
+              return `## ${noteTitle(n)}\n\n> ${meta.join(' · ')}\n\n${n.content || ''}\n`;
+            })
+            .join('\n---\n\n');
+        } else {
+          name = '待办';
+          body = visibleTodos
+            .map((t) => {
+              const bits = [`- [${t.done ? 'x' : ' '}] ${todoTitle(t)}`];
+              if (t.dueAt) bits.push(`（截止 ${fmtTime(t.dueAt)}）`);
+              if (t.remindAt) bits.push(`（提醒 ${fmtTime(t.remindAt)}）`);
+              if ((t.tags || []).length) bits.push(t.tags.map((x) => `#${x}`).join(' '));
+              let line = bits.join(' ');
+              if (t.note) line += `\n  ${String(t.note).replace(/\n/g, '\n  ')}`;
+              return line;
+            })
+            .join('\n');
+        }
+        const text = `# 记事本 · ${name}导出\n\n导出时间：${stamp}\n\n${body || '（空）'}\n`;
+        try {
+          const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `记事本-${name}-${new Date().toISOString().slice(0, 10)}.md`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          store.notify('已导出 Markdown');
+        } catch (error) {
+          store.notify(`导出失败：${error.message}`);
+        }
+      }
+
+      const footerText = store.notice || (store.loaded ? '已保存在本机' : store.error ? '读取失败' : '正在读取…');
+
+      return h(
+        'div',
+        { className: 'fn-page' },
+        h(
+          'aside',
+          { className: 'fn-side' },
+          h(
+            'div',
+            { className: 'fn-side-head' },
+            h(
+              'div',
+              { className: 'fn-brand' },
+              h('div', { className: 'fn-brand-icon' }, h(NotebookIcon, { size: 16 })),
+              h(
+                'div',
+                { style: { minWidth: 0 } },
+                h('div', { className: 'fn-title' }, '记事本'),
+                h('div', { className: 'fn-sub' }, '灵感 · 下一步计划 · 待办'),
+              ),
+            ),
+            onClose
+              ? h('button', { className: 'fn-icon-btn', title: '收起（回到对话）', onClick: onClose }, h(CloseIcon, { size: 15 }))
+              : null,
+          ),
+          h(
+            'div',
+            { className: 'fn-tabs', role: 'tablist' },
+            h(
+              'button',
+              { className: `fn-tab${tab === 'notes' ? ' active' : ''}`, role: 'tab', onClick: () => switchTab('notes') },
+              '记事',
+              h('span', { className: 'fn-count' }, String(snap.notes.length)),
+            ),
+            h(
+              'button',
+              { className: `fn-tab${tab === 'todos' ? ' active' : ''}`, role: 'tab', onClick: () => switchTab('todos') },
+              '待办',
+              h('span', { className: 'fn-count' }, String(openCount)),
+            ),
+          ),
+          h(
+            'div',
+            { className: 'fn-search' },
+            h(SearchIcon, { size: 14 }),
+            h('input', {
+              type: 'search',
+              value: query,
+              placeholder: tab === 'notes' ? '搜索记事…' : '搜索待办…',
+              onChange: (event) => setQuery(event.target.value),
+              spellCheck: false,
+            }),
+          ),
+          allTags.length
+            ? h(
+                'div',
+                { className: 'fn-tags' },
+                h(
+                  'button',
+                  { className: `fn-chip${!tagFilter ? ' active' : ''}`, onClick: () => setTagFilter(null) },
+                  '全部',
+                ),
+                allTags.map((tag) =>
+                  h(
+                    'button',
+                    {
+                      key: tag,
+                      className: `fn-chip${tagFilter === tag ? ' active' : ''}`,
+                      onClick: () => setTagFilter(tagFilter === tag ? null : tag),
+                    },
+                    `#${tag}`,
+                  ),
+                ),
+              )
+            : null,
+          h(
+            'div',
+            { className: 'fn-toolbar' },
+            h('button', { className: 'fn-btn primary fn-new', onClick: startNew }, h(PlusIcon, { size: 14 }), tab === 'notes' ? '新建记事' : '新建待办'),
+            h(
+              'button',
+              { className: 'fn-btn', title: '导出当前列表为 Markdown', onClick: exportMarkdown, disabled: list.length === 0 },
+              h(DownloadIcon, { size: 14 }),
+              '导出',
+            ),
+          ),
+          h(
+            'div',
+            { className: 'fn-list' },
+            list.length === 0
+              ? h(
+                  'div',
+                  { className: 'fn-empty-list' },
+                  h(NotebookIcon, { size: 26 }),
+                  q ? '没有匹配的条目' : tagFilter ? `没有带 #${tagFilter} 标签的条目` : tab === 'notes' ? '还没有记事，点上面的按钮写第一条' : '还没有待办，点上面的按钮加一条',
+                )
+              : list.map((item) =>
+                  tab === 'notes'
+                    ? h(NoteItem, {
+                        key: item.id,
+                        note: item,
+                        active: !!(sel && sel.kind === 'note' && sel.id === item.id),
+                        onSelect: () => selectItem('note', item.id),
+                      })
+                    : h(TodoItem, {
+                        key: item.id,
+                        todo: item,
+                        active: !!(sel && sel.kind === 'todo' && sel.id === item.id),
+                        onSelect: () => selectItem('todo', item.id),
+                      }),
+                ),
+          ),
+          h('div', { className: 'fn-side-foot' }, h('span', null, footerText)),
+        ),
+        h(
+          'main',
+          { className: 'fn-main' },
+          sel == null
+            ? h(EmptyState, {
+                onNewNote: () => {
+                  setTab('notes');
+                  setSel({ kind: 'note', id: null });
+                },
+                onNewTodo: () => {
+                  setTab('todos');
+                  setSel({ kind: 'todo', id: null });
+                },
+              })
+            : sel.kind === 'note'
+              ? h(NoteEditor, {
+                  key: sel.id || 'new-note',
+                  note: current || null,
+                  isNew: !sel.id,
+                  onSaved: (note) => setSel({ kind: 'note', id: note.id }),
+                  onDeleted: () => setSel(null),
+                })
+              : h(TodoEditor, {
+                  key: sel.id || 'new-todo',
+                  todo: current || null,
+                  isNew: !sel.id,
+                  onSaved: (todo) => setSel({ kind: 'todo', id: todo.id }),
+                  onDeleted: () => setSel(null),
+                }),
+        ),
+      );
+    }
+
+    /* ------------------------------------------------------------ */
+    /* quick-capture dock + reminders                                */
+    /* ------------------------------------------------------------ */
+
+    function clampPos(x, y) {
+      const size = 44;
+      const margin = 8;
+      return {
+        x: Math.min(Math.max(margin, x), Math.max(margin, window.innerWidth - size - margin)),
+        y: Math.min(Math.max(margin, y), Math.max(margin, window.innerHeight - size - margin)),
+      };
+    }
+
+    function QuickDock({ onOpenPanel }) {
+      const [open, setOpen] = useState(false);
+      const [text, setText] = useState('');
+      const [busy, setBusy] = useState(false);
+      const [flash, setFlash] = useState('');
+      const [toasts, setToasts] = useState([]);
+      const [pos, setPos] = useState(() => {
+        try {
+          const raw = localStorage.getItem(DOCK_POS_KEY);
+          const saved = raw ? JSON.parse(raw) : null;
+          if (saved && typeof saved.x === 'number' && typeof saved.y === 'number') return clampPos(saved.x, saved.y);
+        } catch {
+          /* ignore */
+        }
+        return { x: Math.max(12, window.innerWidth - 64), y: Math.max(12, window.innerHeight - 64) };
+      });
+      const posRef = useRef(pos);
+      const dragRef = useRef(null);
+      const taRef = useRef(null);
+
+      useEffect(() => {
+        if (open && taRef.current) {
+          try {
+            taRef.current.focus();
+          } catch {
+            /* ignore */
+          }
+        }
+      }, [open]);
+
+      useEffect(() => {
+        if (!open) return undefined;
+        function onKey(event) {
+          if (event.key === 'Escape') setOpen(false);
+        }
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+      }, [open]);
+
+      // Reminder polling: fires once per todo whose remindAt has arrived.
+      useEffect(() => {
+        let stopped = false;
+        async function check() {
+          if (stopped) return;
+          try {
+            await store.load();
+            const now = Date.now();
+            const due = (store.state.todos || []).filter((t) => !t.done && t.remindAt && t.remindAt <= now && !t.reminded);
+            for (const t of due) {
+              setToasts((prev) => (prev.some((x) => x.id === t.id) ? prev : [...prev, { id: t.id, title: todoTitle(t), note: t.note || '', at: t.remindAt }]));
+              try {
+                if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                  new Notification('记事本提醒', { body: `${todoTitle(t)}${t.note ? ' — ' + t.note : ''}` });
+                }
+              } catch {
+                /* ignore */
+              }
+              try {
+                await store.mutate('PATCH', `/todos/${encodeURIComponent(t.id)}`, { reminded: true });
+              } catch {
+                /* ignore */
+              }
+              setTimeout(() => {
+                setToasts((prev) => prev.filter((x) => x.id !== t.id));
+              }, 30000);
+            }
+          } catch {
+            /* ignore */
+          }
+        }
+        check();
+        const timer = setInterval(check, 15000);
+        return () => {
+          stopped = true;
+          clearInterval(timer);
+        };
+      }, []);
+
+      function onPointerDown(event) {
+        if (event.button !== undefined && event.button !== 0) return;
+        event.preventDefault();
+        dragRef.current = { sx: event.clientX, sy: event.clientY, ox: posRef.current.x, oy: posRef.current.y, moved: false };
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+          /* ignore */
+        }
+      }
+
+      function onPointerMove(event) {
+        const drag = dragRef.current;
+        if (!drag) return;
+        const dx = event.clientX - drag.sx;
+        const dy = event.clientY - drag.sy;
+        if (!drag.moved && Math.hypot(dx, dy) > 4) drag.moved = true;
+        if (drag.moved) {
+          const next = clampPos(drag.ox + dx, drag.oy + dy);
+          posRef.current = next;
+          setPos(next);
+        }
+      }
+
+      function onPointerUp(event) {
+        const drag = dragRef.current;
+        dragRef.current = null;
+        if (!drag) return;
+        try {
+          event.currentTarget.releasePointerCapture(event.pointerId);
+        } catch {
+          /* ignore */
+        }
+        if (drag.moved) {
+          try {
+            localStorage.setItem(DOCK_POS_KEY, JSON.stringify(posRef.current));
+          } catch {
+            /* ignore */
+          }
+        } else {
+          setOpen((value) => !value);
+        }
+      }
+
+      async function save(kind) {
+        const content = text.trim();
+        if (!content || busy) return;
+        setBusy(true);
+        try {
+          if (kind === 'note') {
+            await store.mutate('POST', '/notes', { title: '', content, tags: [] });
+            setFlash('已存入记事 ✓');
+          } else {
+            const lines = content.split('\n');
+            const title = lines[0].trim().slice(0, 120) || content.slice(0, 120);
+            const rest = lines.slice(1).join('\n').trim();
+            await store.mutate('POST', '/todos', { title, note: rest, dueAt: null, priority: 'normal', tags: [] });
+            setFlash('已加入待办 ✓');
+          }
+          setText('');
+          setTimeout(() => setFlash(''), 1800);
+        } catch (error) {
+          setFlash(`保存失败：${error.message}`);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      const cardW = 340;
+      const cardH = 260;
+      const cardLeft = Math.min(Math.max(8, pos.x > window.innerWidth / 2 ? pos.x - cardW - 10 : pos.x + 50), Math.max(8, window.innerWidth - cardW - 8));
+      const cardTop = Math.min(Math.max(8, pos.y > window.innerHeight / 2 ? pos.y - cardH + 30 : pos.y + 50), Math.max(8, window.innerHeight - cardH - 8));
+
+      return h(
+        'div',
+        { className: 'fn-dock' },
+        open
+          ? h(
+              'div',
+              { className: 'fn-dock-card', style: { left: `${cardLeft}px`, top: `${cardTop}px` } },
+              h(
+                'div',
+                { className: 'fn-dock-head' },
+                h(
+                  'div',
+                  { className: 'fn-dock-head-title' },
+                  h('div', { className: 'fn-dock-head-icon' }, h(PencilIcon, { size: 14 })),
+                  h('span', null, '快速记录'),
+                ),
+                h('button', { className: 'fn-icon-btn', title: '关闭', onClick: () => setOpen(false) }, h(CloseIcon, { size: 13 })),
+              ),
+              h('textarea', {
+                ref: taRef,
+                value: text,
+                placeholder: '想到什么就先记下来…\n存为待办时，第一行会当作标题',
+                onChange: (event) => setText(event.target.value),
+                onKeyDown: (event) => {
+                  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+                    event.preventDefault();
+                    save('note');
+                  }
+                },
+              }),
+              h(
+                'div',
+                { className: 'fn-dock-actions' },
+                h('button', { className: 'fn-btn primary', onClick: () => save('note'), disabled: busy || !text.trim() }, '存为记事'),
+                h('button', { className: 'fn-btn', onClick: () => save('todo'), disabled: busy || !text.trim() }, '存为待办'),
+              ),
+              h(
+                'div',
+                { className: 'fn-dock-flash' },
+                flash || null,
+                onOpenPanel
+                  ? h('button', { className: 'fn-btn ghost', style: { height: 24, padding: '0 8px' }, onClick: onOpenPanel }, '打开记事本 →')
+                  : null,
+              ),
+            )
+          : null,
+        h(
+          'button',
+          {
+            className: 'fn-dock-btn',
+            style: { left: `${pos.x}px`, top: `${pos.y}px` },
+            title: '快速记录（可拖动）',
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onPointerCancel: () => {
+              dragRef.current = null;
+            },
+            onClick: (event) => event.preventDefault(),
+          },
+          h(PencilIcon, { size: 18 }),
+        ),
+        h(
+          'div',
+          { className: 'fn-toast-wrap' },
+          toasts.map((t) =>
+            h(
+              'div',
+              { key: t.id, className: 'fn-toast' },
+              h('div', { className: 'fn-toast-icon' }, h(BellIcon, { size: 16 })),
+              h(
+                'div',
+                { className: 'fn-toast-body' },
+                h('div', { className: 'fn-toast-title' }, t.title),
+                t.note ? h('div', { className: 'fn-toast-sub' }, t.note) : null,
+                h('div', { className: 'fn-toast-sub' }, `提醒时间 ${fmtRemind(t.at)}`),
+              ),
+              h(
+                'button',
+                {
+                  className: 'fn-icon-btn',
+                  title: '知道了',
+                  onClick: () => setToasts((prev) => prev.filter((x) => x.id !== t.id)),
+                },
+                h(CloseIcon, { size: 13 }),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    /* ------------------------------------------------------------ */
+    /* plugin entry                                                  */
+    /* ------------------------------------------------------------ */
+
+    function apply(ctx) {
+      const disposers = [];
+      const add = (dispose) => {
+        if (typeof dispose === 'function') disposers.push(dispose);
+      };
+
+      add(injectStyles());
+
+      const selectPanel = (id) => {
+        try {
+          if (ctx.layout && typeof ctx.layout.selectPanel === 'function') ctx.layout.selectPanel(id);
+        } catch {
+          /* ignore */
+        }
+      };
+
+      const closePanel = () => selectPanel(null);
+
+      function Page() {
+        return h(NotebookPage, { onClose: closePanel });
+      }
+
+      function DockWrap() {
+        return h(QuickDock, { onOpenPanel: () => selectPanel(PANEL_ID) });
+      }
+
+      try {
+        add(
+          ctx.slots.inject('sidebar.panellist', () =>
+            ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: PANEL_ORDER, label: () => '记事本' }, PanelIcon),
+          ),
+        );
+      } catch (error) {
+        console.error('[dsh-fm-notebook] panellist registration failed:', error);
+      }
+      try {
+        add(ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, Page)));
+      } catch (error) {
+        console.error('[dsh-fm-notebook] main registration failed:', error);
+      }
+      try {
+        add(
+          ctx.slots.inject('shell.overlay', () =>
+            ctx.slots.register({ name: 'shell.overlay', id: 'fm-notebook-quick', order: 62 }, DockWrap),
+          ),
+        );
+      } catch (error) {
+        console.error('[dsh-fm-notebook] overlay registration failed:', error);
+      }
+
+      const cleanup = () => {
+        for (const dispose of disposers.splice(0)) {
+          try {
+            dispose();
+          } catch {
+            /* ignore */
+          }
+        }
+      };
+
+      try {
+        if (typeof ctx.on === 'function') ctx.on('dispose', cleanup);
+      } catch {
+        /* ignore */
+      }
+
+      return cleanup;
+    }
+
+    return {
+      inject: ['slots', 'layout'],
+      apply,
+    };
+  },
+});

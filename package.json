@@ -1,0 +1,57 @@
+{
+  "name": "dsh-fm-notebook",
+  "version": "0.2.0",
+  "description": "Personal notebook and to-do list in the DSH sidebar: capture ideas and next steps by hand or through the assistant, kept on this machine only.",
+  "license": "MIT",
+  "author": "DrToNy1",
+  "homepage": "https://github.com/DrToNy1/dsh-fm-notebook#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DrToNy1/dsh-fm-notebook.git"
+  },
+  "bugs": {
+    "url": "https://github.com/DrToNy1/dsh-fm-notebook/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "notebook",
+    "notes",
+    "todo",
+    "todo-list"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    },
+    "engines": {
+      "dsh": ">=0.4.0-rc.2 <0.5.0-0"
+    }
+  }
+}
