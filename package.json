@@ -1,6 +1,6 @@
 {
   "name": "dsh-fm-notebook",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Personal notebook and to-do list in the DSH sidebar: capture ideas and next steps by hand or through the assistant, kept on this machine only.",
   "license": "MIT",
   "author": "DrToNy1",

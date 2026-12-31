@@ -101,5 +101,17 @@ assert(delRes.status === 200, 'DELETE note works');
 const missingRes = await call('DELETE', '/api/fm-notebook/notes/nope');
 assert(missingRes.status === 404, 'DELETE missing returns 404');
 
+// Rich text field: contentHtml is stored and sanitized.
+const richRes = await call('POST', '/api/fm-notebook/notes', {
+  content: '粗体 big',
+  contentHtml: '<b>粗体</b> <span style="font-size: 19px; color: red;">big</span><script>alert(1)</script>',
+});
+const rich = JSON.parse(richRes.body).note;
+assert(richRes.status === 200 && rich.contentHtml.includes('<b>粗体</b>'), 'contentHtml keeps allowed bold');
+assert(rich.contentHtml.includes('font-size:19px'), 'contentHtml keeps allowed font-size');
+assert(!rich.contentHtml.includes('color:red') && !rich.contentHtml.includes('script'), 'contentHtml strips unsafe markup');
+const plainUpdate = await call('PATCH', `/api/fm-notebook/notes/${rich.id}`, { content: '纯文本' });
+assert(JSON.parse(plainUpdate.body).note.contentHtml === '', 'plain content update clears stale contentHtml');
+
 rmSync(tempHome, { recursive: true, force: true });
 console.log(process.exitCode ? 'SMOKE TEST FAILED' : 'SMOKE TEST PASSED');

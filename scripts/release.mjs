@@ -125,9 +125,14 @@ log(`✓ 已提交并推送 ${tag}`);
 
 // ---------- 6) npm publish ----------
 const npmCli = join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+const pnpmCli = join(dirname(process.execPath), '..', 'pnpm', 'bin', 'pnpm.mjs');
 function npmRun(args) {
   if (existsSync(npmCli)) {
     return spawnSync(process.execPath, [npmCli, ...args], { cwd: root, stdio: 'inherit' });
+  }
+  if (existsSync(pnpmCli)) {
+    const pnpmArgs = args[0] === 'publish' ? ['publish', '--no-git-checks', ...args.slice(1)] : args;
+    return spawnSync(process.execPath, [pnpmCli, ...pnpmArgs], { cwd: root, stdio: 'inherit' });
   }
   return spawnSync('npm', args, { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
 }

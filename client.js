@@ -136,6 +136,69 @@ window.__ModuleLoader__.load({
         .filter(Boolean);
     }
 
+    function escapeHtml(text) {
+      return String(text || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function textToHtml(text) {
+      return escapeHtml(text).replace(/\n/g, '<br>');
+    }
+
+    function htmlToMarkdown(html) {
+      if (!html) return '';
+      const root = document.createElement('div');
+      root.innerHTML = html;
+      function walk(node) {
+        if (node.nodeType === 3) return node.nodeValue || '';
+        if (node.nodeType !== 1) return '';
+        const tag = node.tagName;
+        const inner = () => Array.from(node.childNodes).map(walk).join('');
+        if (tag === 'BR') return '\n';
+        if (tag === 'B' || tag === 'STRONG') return `**${inner()}**`;
+        if (tag === 'I' || tag === 'EM') return `*${inner()}*`;
+        if (tag === 'U') return `<u>${inner()}</u>`;
+        if (tag === 'S' || tag === 'STRIKE' || tag === 'DEL') return `~~${inner()}~~`;
+        if (tag === 'UL' || tag === 'OL') {
+          const items = Array.from(node.children).filter((child) => child.tagName === 'LI');
+          return `${items.map((li, index) => `${tag === 'OL' ? `${index + 1}.` : '-'} ${walk(li).trim()}`).join('\n')}\n`;
+        }
+        if (tag === 'LI') return inner();
+        if (tag === 'DIV' || tag === 'P') return `${inner()}\n`;
+        if (tag === 'SPAN') {
+          const style = node.getAttribute('style') || '';
+          let text = inner();
+          if (/font-weight\s*:\s*(bold|[6-9]00)/i.test(style)) text = `**${text}**`;
+          if (/font-style\s*:\s*italic/i.test(style)) text = `*${text}*`;
+          if (/text-decoration\s*:[^;]*underline/i.test(style)) text = `<u>${text}</u>`;
+          if (/text-decoration\s*:[^;]*line-through/i.test(style)) text = `~~${text}~~`;
+          return text;
+        }
+        return inner();
+      }
+      return walk(root).replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '').replace(/\n+$/, '');
+    }
+
+    function downloadMarkdown(filename, text) {
+      try {
+        const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
     function startOfDay(ts) {
       const d = new Date(ts);
       return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -337,6 +400,10 @@ window.__ModuleLoader__.load({
       return h(SvgIcon, { size }, h('path', { d: 'M12 3v12' }), h('path', { d: 'M7 10l5 5 5-5' }), h('path', { d: 'M5 21h14' }));
     }
 
+    function CopyIcon({ size = 14 }) {
+      return h(SvgIcon, { size }, h('rect', { x: 9, y: 9, width: 11, height: 11, rx: 2 }), h('path', { d: 'M5 15V5a2 2 0 0 1 2-2h10' }));
+    }
+
     function PencilIcon({ size = 18 }) {
       return h(SvgIcon, { size }, h('path', { d: 'M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z' }), h('path', { d: 'M14 6l4 4' }));
     }
@@ -455,6 +522,20 @@ window.__ModuleLoader__.load({
 .fn-toast-title{font-size:12.5px;font-weight:600;line-height:1.4;word-break:break-word}
 .fn-toast-sub{font-size:11.5px;color:var(--dsw-alias-label-secondary);margin-top:2px;word-break:break-word;line-height:1.5}
 @keyframes fn-toast-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.fn-format-bar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:0 0 8px;position:sticky;top:0;background:var(--dsw-alias-bg-base);z-index:1}
+.fn-format-btn{min-width:30px;height:28px;padding:0 8px;border-radius:8px;border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);font-size:12px;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;justify-content:center;gap:4px;transition:background .15s,color .15s,border-color .15s}
+.fn-format-btn:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);border-color:color-mix(in srgb, var(--dsw-alias-brand-primary) 30%, var(--dsw-alias-border-l1))}
+.fn-format-sep{width:1px;height:16px;background:var(--dsw-alias-border-l1);margin:0 4px}
+.fn-editor-content-wrap{position:relative;flex:1;min-height:180px;display:flex;flex-direction:column}
+.fn-editor-content{flex:1;min-height:180px;width:100%;border:none;background:transparent;color:var(--dsw-alias-label-primary);font-size:13.5px;line-height:1.9;outline:none;font-family:inherit;padding:0;white-space:normal;word-break:break-word;overflow-wrap:anywhere}
+.fn-editor-content ul,.fn-editor-content ol{margin:4px 0;padding-left:22px}
+.fn-editor-content li{margin:2px 0}
+.fn-editor-placeholder{position:absolute;left:0;top:0;color:var(--dsw-alias-label-secondary);opacity:.6;font-size:13.5px;line-height:1.9;pointer-events:none}
+.fn-ctx-menu{position:fixed;z-index:90;min-width:150px;background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l1);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.28);padding:4px;display:flex;flex-direction:column;gap:2px}
+.fn-ctx-item{display:flex;align-items:center;gap:8px;width:100%;height:30px;padding:0 10px;border:none;border-radius:7px;background:transparent;color:var(--dsw-alias-label-primary);font-size:12.5px;font-family:inherit;cursor:pointer;text-align:left}
+.fn-ctx-item:hover{background:var(--dsw-alias-bg-layer-2)}
+.fn-ctx-item.danger{color:var(--dsw-alias-state-error-primary)}
+.fn-ctx-item.danger:hover{background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent)}
 `;
 
     function injectStyles() {
@@ -475,13 +556,13 @@ window.__ModuleLoader__.load({
     /* sidebar list items                                            */
     /* ------------------------------------------------------------ */
 
-    function NoteItem({ note, active, onSelect }) {
+    function NoteItem({ note, active, onSelect, onContextMenu }) {
       const title = noteTitle(note);
       const snippet = (note.content || '').replace(/\s+/g, ' ').trim().slice(0, 160);
       const tags = note.tags || [];
       return h(
         'button',
-        { className: `fn-item${active ? ' active' : ''}`, onClick: onSelect, title },
+        { className: `fn-item${active ? ' active' : ''}`, onClick: onSelect, onContextMenu, title },
         h('div', { className: 'fn-item-title' }, note.pinned ? h(PinIcon, { size: 12 }) : null, h('span', null, title)),
         snippet ? h('div', { className: 'fn-item-snippet' }, snippet) : null,
         h(
@@ -493,7 +574,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function TodoItem({ todo, active, onSelect }) {
+    function TodoItem({ todo, active, onSelect, onContextMenu }) {
       const title = todoTitle(todo);
       const due = todo.dueAt ? fmtDue(todo.dueAt) : '';
       const tags = todo.tags || [];
@@ -502,6 +583,7 @@ window.__ModuleLoader__.load({
         {
           className: `fn-item${active ? ' active' : ''}${todo.done ? ' done' : ''}`,
           onClick: onSelect,
+          onContextMenu,
           role: 'button',
           tabIndex: 0,
           onKeyDown: (event) => {
@@ -571,17 +653,101 @@ window.__ModuleLoader__.load({
     function NoteEditor({ note, isNew, onSaved, onDeleted }) {
       const [title, setTitle] = useState(note ? note.title || '' : '');
       const [content, setContent] = useState(note ? note.content || '' : '');
+      const [contentHtml, setContentHtml] = useState(note ? note.contentHtml || '' : '');
       const [tagsText, setTagsText] = useState(note ? (note.tags || []).join('，') : '');
       const [pinned, setPinned] = useState(note ? !!note.pinned : false);
       const [busy, setBusy] = useState(false);
       const [confirmDel, setConfirmDel] = useState(false);
       const [savedAt, setSavedAt] = useState(0);
+      const editorRef = useRef(null);
+      const initialHtmlRef = useRef(note && note.contentHtml ? note.contentHtml : textToHtml(note ? note.content || '' : ''));
 
       const base = note
-        ? { title: note.title || '', content: note.content || '', tags: (note.tags || []).join('，'), pinned: !!note.pinned }
-        : { title: '', content: '', tags: '', pinned: false };
-      const dirty = title !== base.title || content !== base.content || tagsText !== base.tags || pinned !== base.pinned;
+        ? { title: note.title || '', content: note.content || '', contentHtml: note.contentHtml || '', tags: (note.tags || []).join('，'), pinned: !!note.pinned }
+        : { title: '', content: '', contentHtml: '', tags: '', pinned: false };
+      const dirty = title !== base.title || content !== base.content || contentHtml !== base.contentHtml || tagsText !== base.tags || pinned !== base.pinned;
       const canSave = isNew ? content.trim().length > 0 : dirty;
+
+      function applyNote(next) {
+        if (!next) return;
+        setTitle(next.title || '');
+        setContent(next.content || '');
+        setContentHtml(next.contentHtml || '');
+        setTagsText((next.tags || []).join('，'));
+        setPinned(!!next.pinned);
+      }
+
+      function syncFromEditor() {
+        const el = editorRef.current;
+        if (!el) return;
+        setContentHtml(el.innerHTML);
+        setContent((el.innerText || '').replace(/\u00a0/g, ' '));
+      }
+
+      function exec(cmd) {
+        const el = editorRef.current;
+        if (!el) return;
+        try {
+          el.focus();
+        } catch {
+          /* ignore */
+        }
+        try {
+          document.execCommand(cmd, false, null);
+        } catch {
+          /* ignore */
+        }
+        syncFromEditor();
+      }
+
+      function applySize(px) {
+        const el = editorRef.current;
+        if (!el) return;
+        const selection = window.getSelection();
+        if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
+          store.notify('先选中要调整字号的文字');
+          return;
+        }
+        try {
+          document.execCommand('fontSize', false, '7');
+        } catch {
+          /* ignore */
+        }
+        el.querySelectorAll('font[size="7"]').forEach((font) => {
+          const span = document.createElement('span');
+          span.style.fontSize = px;
+          while (font.firstChild) span.appendChild(font.firstChild);
+          font.replaceWith(span);
+        });
+        syncFromEditor();
+      }
+
+      function onEditorPaste(event) {
+        event.preventDefault();
+        const text = (event.clipboardData || window.clipboardData)?.getData('text/plain') || '';
+        if (!text) return;
+        try {
+          document.execCommand('insertText', false, text);
+        } catch {
+          /* ignore */
+        }
+        syncFromEditor();
+      }
+
+      function formatBtn(label, title, onClick, style) {
+        return h(
+          'button',
+          {
+            type: 'button',
+            className: 'fn-format-btn',
+            title,
+            style,
+            onMouseDown: (event) => event.preventDefault(),
+            onClick,
+          },
+          label,
+        );
+      }
 
       async function save() {
         if (busy) return;
@@ -592,13 +758,17 @@ window.__ModuleLoader__.load({
         if (!isNew && !dirty) return;
         setBusy(true);
         try {
-          const payload = { title, content, tags: parseTags(tagsText), pinned };
+          const payload = { title, content, contentHtml, tags: parseTags(tagsText), pinned };
           if (isNew) {
             const result = await store.mutate('POST', '/notes', payload);
-            if (result && result.note) onSaved(result.note);
+            if (result && result.note) {
+              applyNote(result.note);
+              onSaved(result.note);
+            }
             store.notify('已保存');
           } else {
-            await store.mutate('PATCH', `/notes/${encodeURIComponent(note.id)}`, payload);
+            const result = await store.mutate('PATCH', `/notes/${encodeURIComponent(note.id)}`, payload);
+            if (result && result.note) applyNote(result.note);
             setSavedAt(Date.now());
             store.notify('已保存');
           }
@@ -688,12 +858,35 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'fn-editor-body' },
-          h('textarea', {
-            value: content,
-            placeholder: '想到什么就写下来…',
-            onChange: (event) => setContent(event.target.value),
-            spellCheck: false,
-          }),
+          h(
+            'div',
+            { className: 'fn-format-bar' },
+            formatBtn('A-', '小号字', () => applySize('12px')),
+            formatBtn('A', '标准字号', () => applySize('15px')),
+            formatBtn('A+', '大号字', () => applySize('19px')),
+            h('span', { className: 'fn-format-sep' }),
+            formatBtn('B', '加粗', () => exec('bold'), { fontWeight: 700 }),
+            formatBtn('I', '斜体', () => exec('italic'), { fontStyle: 'italic' }),
+            formatBtn('U', '下划线', () => exec('underline'), { textDecoration: 'underline' }),
+            h('span', { className: 'fn-format-sep' }),
+            formatBtn('• 列表', '项目符号列表', () => exec('insertUnorderedList')),
+            formatBtn('1. 列表', '编号列表', () => exec('insertOrderedList')),
+          ),
+          h(
+            'div',
+            { className: 'fn-editor-content-wrap' },
+            content.trim() === '' ? h('div', { className: 'fn-editor-placeholder' }, '想到什么就写下来…') : null,
+            h('div', {
+              ref: editorRef,
+              className: 'fn-editor-content',
+              contentEditable: true,
+              suppressContentEditableWarning: true,
+              spellCheck: false,
+              dangerouslySetInnerHTML: { __html: initialHtmlRef.current },
+              onInput: syncFromEditor,
+              onPaste: onEditorPaste,
+            }),
+          ),
           h(
             'div',
             { className: 'fn-field-row' },
@@ -924,6 +1117,47 @@ window.__ModuleLoader__.load({
     }
 
     /* ------------------------------------------------------------ */
+    /* context menu                                                  */
+    /* ------------------------------------------------------------ */
+
+    function ContextMenu({ menu, item, onTogglePin, onToggleDone, onCopy, onExport, onDelete }) {
+      if (!menu || !item) return null;
+      const entries = [];
+      if (menu.kind === 'note') {
+        entries.push({ key: 'pin', label: item.pinned ? '取消置顶' : '置顶', icon: PinIcon, onClick: onTogglePin });
+        entries.push({ key: 'copy', label: '复制内容', icon: CopyIcon, onClick: onCopy });
+        entries.push({ key: 'export', label: '导出', icon: DownloadIcon, onClick: onExport });
+        entries.push({ key: 'delete', label: menu.confirm ? '确认删除' : '删除', icon: TrashIcon, danger: true, onClick: onDelete });
+      } else {
+        entries.push({ key: 'done', label: item.done ? '标记为未完成' : '标记为完成', icon: CheckIcon, onClick: onToggleDone });
+        entries.push({ key: 'copy', label: '复制标题', icon: CopyIcon, onClick: onCopy });
+        entries.push({ key: 'export', label: '导出', icon: DownloadIcon, onClick: onExport });
+        entries.push({ key: 'delete', label: menu.confirm ? '确认删除' : '删除', icon: TrashIcon, danger: true, onClick: onDelete });
+      }
+      const width = 170;
+      const height = entries.length * 34 + 10;
+      const left = Math.max(8, Math.min(menu.x, window.innerWidth - width - 8));
+      const top = Math.max(8, Math.min(menu.y, window.innerHeight - height - 8));
+      return h(
+        'div',
+        { className: 'fn-ctx-menu', style: { left: `${left}px`, top: `${top}px` }, role: 'menu' },
+        entries.map((entry) =>
+          h(
+            'button',
+            {
+              key: entry.key,
+              type: 'button',
+              className: `fn-ctx-item${entry.danger ? ' danger' : ''}`,
+              onClick: entry.onClick,
+            },
+            h(entry.icon, { size: 13 }),
+            entry.label,
+          ),
+        ),
+      );
+    }
+
+    /* ------------------------------------------------------------ */
     /* main page                                                     */
     /* ------------------------------------------------------------ */
 
@@ -933,6 +1167,7 @@ window.__ModuleLoader__.load({
       const [query, setQuery] = useState('');
       const [tagFilter, setTagFilter] = useState(null);
       const [sel, setSel] = useState(null);
+      const [menu, setMenu] = useState(null);
 
       const notes = useMemo(() => sortNotes(snap.notes), [snap.notes]);
       const todos = useMemo(() => sortTodos(snap.todos), [snap.todos]);
@@ -972,6 +1207,125 @@ window.__ModuleLoader__.load({
 
       const list = tab === 'notes' ? visibleNotes : visibleTodos;
 
+      const menuItem = menu
+        ? menu.kind === 'note'
+          ? snap.notes.find((item) => item.id === menu.id) || null
+          : snap.todos.find((item) => item.id === menu.id) || null
+        : null;
+      const menuOpen = !!(menu && menuItem);
+
+      useEffect(() => {
+        if (!menuOpen) return undefined;
+        function closeOnDown(event) {
+          if (event.target && event.target.closest && event.target.closest('.fn-ctx-menu')) return;
+          setMenu(null);
+        }
+        function closeOnKey(event) {
+          if (event.key === 'Escape') setMenu(null);
+        }
+        function closeOnResize() {
+          setMenu(null);
+        }
+        window.addEventListener('mousedown', closeOnDown);
+        window.addEventListener('keydown', closeOnKey);
+        window.addEventListener('resize', closeOnResize);
+        window.addEventListener('scroll', closeOnResize, true);
+        return () => {
+          window.removeEventListener('mousedown', closeOnDown);
+          window.removeEventListener('keydown', closeOnKey);
+          window.removeEventListener('resize', closeOnResize);
+          window.removeEventListener('scroll', closeOnResize, true);
+        };
+      }, [menuOpen]);
+
+      function openMenu(kind, id, x, y) {
+        setMenu({ kind, id, x, y, confirm: false });
+      }
+
+      async function togglePinItem(note) {
+        try {
+          await store.mutate('PATCH', `/notes/${encodeURIComponent(note.id)}`, { pinned: !note.pinned });
+          setMenu(null);
+        } catch (error) {
+          store.notify(`操作失败：${error.message}`);
+        }
+      }
+
+      async function toggleDoneItem(todo) {
+        try {
+          await store.mutate('PATCH', `/todos/${encodeURIComponent(todo.id)}`, { done: !todo.done });
+          setMenu(null);
+        } catch (error) {
+          store.notify(`操作失败：${error.message}`);
+        }
+      }
+
+      async function copyMenuItem(kind, item) {
+        const text = kind === 'note' ? item.content || '' : todoTitle(item);
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            throw new Error('no clipboard');
+          }
+          store.notify('已复制');
+        } catch {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+            store.notify('已复制');
+          } catch {
+            store.notify('复制失败');
+          }
+        }
+        setMenu(null);
+      }
+
+      function exportMenuItem(kind, item) {
+        const stamp = fmtTime(Date.now());
+        let body = '';
+        let name = '';
+        if (kind === 'note') {
+          name = noteTitle(item);
+          const meta = [];
+          if ((item.tags || []).length) meta.push(`标签：${item.tags.map((t) => `#${t}`).join(' ')}`);
+          meta.push(`更新：${fmtTime(item.updatedAt)}`);
+          const text = item.contentHtml ? htmlToMarkdown(item.contentHtml) : item.content || '';
+          body = `## ${noteTitle(item)}\n\n> ${meta.join(' · ')}\n\n${text}\n`;
+        } else {
+          name = todoTitle(item);
+          const bits = [`- [${item.done ? 'x' : ' '}] ${todoTitle(item)}`];
+          if (item.dueAt) bits.push(`（截止 ${fmtTime(item.dueAt)}）`);
+          if (item.remindAt) bits.push(`（提醒 ${fmtTime(item.remindAt)}）`);
+          if ((item.tags || []).length) bits.push(item.tags.map((x) => `#${x}`).join(' '));
+          let line = bits.join(' ');
+          if (item.note) line += `\n  ${String(item.note).replace(/\n/g, '\n  ')}`;
+          body = `${line}\n`;
+        }
+        const text = `# 记事本 · 导出\n\n导出时间：${stamp}\n\n${body}`;
+        const safeName = String(name).replace(/[\\/:*?"<>|]/g, '_').slice(0, 40) || '导出';
+        downloadMarkdown(`记事本-${safeName}-${new Date().toISOString().slice(0, 10)}.md`, text);
+        store.notify('已导出 Markdown');
+        setMenu(null);
+      }
+
+      async function deleteMenuItem(kind, item) {
+        try {
+          await store.mutate('DELETE', kind === 'note' ? `/notes/${encodeURIComponent(item.id)}` : `/todos/${encodeURIComponent(item.id)}`);
+          if (sel && sel.kind === kind && sel.id === item.id) setSel(null);
+          setMenu(null);
+          store.notify('已删除');
+        } catch (error) {
+          store.notify(`删除失败：${error.message}`);
+        }
+      }
+
       function switchTab(next) {
         setTab(next);
         setTagFilter(null);
@@ -997,7 +1351,8 @@ window.__ModuleLoader__.load({
               const meta = [];
               if ((n.tags || []).length) meta.push(`标签：${n.tags.map((t) => `#${t}`).join(' ')}`);
               meta.push(`更新：${fmtTime(n.updatedAt)}`);
-              return `## ${noteTitle(n)}\n\n> ${meta.join(' · ')}\n\n${n.content || ''}\n`;
+              const bodyText = n.contentHtml ? htmlToMarkdown(n.contentHtml) : n.content || '';
+              return `## ${noteTitle(n)}\n\n> ${meta.join(' · ')}\n\n${bodyText}\n`;
             })
             .join('\n---\n\n');
         } else {
@@ -1015,20 +1370,8 @@ window.__ModuleLoader__.load({
             .join('\n');
         }
         const text = `# 记事本 · ${name}导出\n\n导出时间：${stamp}\n\n${body || '（空）'}\n`;
-        try {
-          const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `记事本-${name}-${new Date().toISOString().slice(0, 10)}.md`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 1500);
-          store.notify('已导出 Markdown');
-        } catch (error) {
-          store.notify(`导出失败：${error.message}`);
-        }
+        const ok = downloadMarkdown(`记事本-${name}-${new Date().toISOString().slice(0, 10)}.md`, text);
+        store.notify(ok ? '已导出 Markdown' : '导出失败');
       }
 
       const footerText = store.notice || (store.loaded ? '已保存在本机' : store.error ? '读取失败' : '正在读取…');
@@ -1135,12 +1478,20 @@ window.__ModuleLoader__.load({
                         note: item,
                         active: !!(sel && sel.kind === 'note' && sel.id === item.id),
                         onSelect: () => selectItem('note', item.id),
+                        onContextMenu: (event) => {
+                          event.preventDefault();
+                          openMenu('note', item.id, event.clientX, event.clientY);
+                        },
                       })
                     : h(TodoItem, {
                         key: item.id,
                         todo: item,
                         active: !!(sel && sel.kind === 'todo' && sel.id === item.id),
                         onSelect: () => selectItem('todo', item.id),
+                        onContextMenu: (event) => {
+                          event.preventDefault();
+                          openMenu('todo', item.id, event.clientX, event.clientY);
+                        },
                       }),
                 ),
           ),
@@ -1176,6 +1527,20 @@ window.__ModuleLoader__.load({
                   onDeleted: () => setSel(null),
                 }),
         ),
+        menu && menuItem
+          ? h(ContextMenu, {
+              menu,
+              item: menuItem,
+              onTogglePin: () => togglePinItem(menuItem),
+              onToggleDone: () => toggleDoneItem(menuItem),
+              onCopy: () => copyMenuItem(menu.kind, menuItem),
+              onExport: () => exportMenuItem(menu.kind, menuItem),
+              onDelete: () => {
+                if (!menu.confirm) setMenu({ ...menu, confirm: true });
+                else deleteMenuItem(menu.kind, menuItem);
+              },
+            })
+          : null,
       );
     }
 
@@ -1211,6 +1576,21 @@ window.__ModuleLoader__.load({
       const posRef = useRef(pos);
       const dragRef = useRef(null);
       const taRef = useRef(null);
+
+      useEffect(() => {
+        function onResize() {
+          const next = clampPos(posRef.current.x, posRef.current.y);
+          posRef.current = next;
+          setPos(next);
+          try {
+            localStorage.setItem(DOCK_POS_KEY, JSON.stringify(next));
+          } catch {
+            /* ignore */
+          }
+        }
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+      }, []);
 
       useEffect(() => {
         if (open && taRef.current) {

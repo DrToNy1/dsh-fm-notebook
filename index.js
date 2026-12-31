@@ -15,6 +15,7 @@ export const inject = ['webServer', 'tools', 'systemPrompt'];
 const API_PREFIX = '/api/fm-notebook';
 const SCHEMA_VERSION = 1;
 const MAX_CONTENT = 20000;
+const MAX_HTML = 60000;
 const MAX_TITLE = 200;
 const MAX_NOTE = 4000;
 const MAX_TAGS = 20;
@@ -70,6 +71,54 @@ function asTime(value) {
   return null;
 }
 
+const ALLOWED_TAGS = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL', 'BR', 'DIV', 'P', 'SPAN', 'UL', 'OL', 'LI']);
+const ALLOWED_STYLES = new Set(['font-size', 'font-weight', 'font-style', 'text-decoration']);
+
+function sanitizeStyle(style) {
+  const out = [];
+  for (const part of String(style || '').split(';')) {
+    const index = part.indexOf(':');
+    if (index < 0) continue;
+    const prop = part.slice(0, index).trim().toLowerCase();
+    const value = part.slice(index + 1).trim().toLowerCase();
+    if (!ALLOWED_STYLES.has(prop)) continue;
+    if (prop === 'font-size') {
+      if (!/^\d{1,2}(\.\d+)?px$/.test(value)) continue;
+      const px = Number.parseFloat(value);
+      if (px < 10 || px > 40) continue;
+      out.push(`${prop}:${value}`);
+    } else if (prop === 'font-weight') {
+      if (!/^(normal|bold|[1-9]00)$/.test(value)) continue;
+      out.push(`${prop}:${value}`);
+    } else if (prop === 'font-style') {
+      if (!/^(normal|italic)$/.test(value)) continue;
+      out.push(`${prop}:${value}`);
+    } else {
+      if (!/^(underline|line-through|none)$/.test(value)) continue;
+      out.push(`${prop}:${value}`);
+    }
+  }
+  return out.join(';');
+}
+
+function sanitizeHtml(input) {
+  if (typeof input !== 'string' || !input) return '';
+  let html = input.slice(0, MAX_HTML);
+  html = html.replace(/<!--[\s\S]*?-->/g, '');
+  html = html.replace(/<\s*(script|style|iframe|object|embed|link|meta|svg|math|template|noscript)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '');
+  html = html.replace(/<\s*\/?\s*(script|style|iframe|object|embed|link|meta|svg|math|template|noscript)[^>]*>/gi, '');
+  html = html.replace(/<\/?([a-zA-Z][a-zA-Z0-9]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g, (match, tag, attrs) => {
+    const name = tag.toUpperCase();
+    if (!ALLOWED_TAGS.has(name)) return '';
+    if (match.startsWith('</')) return `</${name.toLowerCase()}>`;
+    if (name === 'BR') return '<br>';
+    const styleMatch = /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs || '');
+    const style = styleMatch ? sanitizeStyle(styleMatch[1] ?? styleMatch[2]) : '';
+    return style ? `<${name.toLowerCase()} style="${style}">` : `<${name.toLowerCase()}>`;
+  });
+  return html.trim();
+}
+
 function normalizeNote(raw) {
   const now = Date.now();
   const createdAt = Number.isFinite(raw?.createdAt) ? raw.createdAt : now;
@@ -77,6 +126,7 @@ function normalizeNote(raw) {
     id: typeof raw?.id === 'string' && raw.id ? raw.id : randomUUID(),
     title: asString(raw?.title, MAX_TITLE),
     content: asString(raw?.content, MAX_CONTENT),
+    contentHtml: sanitizeHtml(raw?.contentHtml),
     tags: asTags(raw?.tags),
     pinned: !!raw?.pinned,
     createdAt,
@@ -158,6 +208,7 @@ function createNote(input, source = 'user') {
     id: randomUUID(),
     title: asString(input?.title, MAX_TITLE).trim(),
     content,
+    contentHtml: sanitizeHtml(input?.contentHtml),
     tags: asTags(input?.tags),
     pinned: !!input?.pinned,
     createdAt: now,
@@ -181,7 +232,9 @@ function updateNote(id, patch) {
       const content = asString(patch.content, MAX_CONTENT).trim();
       if (!content) throw new Error('内容不能为空');
       next.content = content;
+      if (patch?.contentHtml === undefined) next.contentHtml = '';
     }
+    if (patch?.contentHtml !== undefined) next.contentHtml = sanitizeHtml(patch.contentHtml);
     if (patch?.tags !== undefined) next.tags = asTags(patch.tags);
     if (patch?.pinned !== undefined) next.pinned = !!patch.pinned;
     next.updatedAt = Date.now();
