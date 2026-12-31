@@ -125,7 +125,7 @@ log(`✓ 已提交并推送 ${tag}`);
 
 // ---------- 6) npm publish ----------
 const npmCli = join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
-const pnpmCli = join(dirname(process.execPath), '..', 'pnpm', 'bin', 'pnpm.mjs');
+const pnpmCli = join(dirname(process.execPath), '..', '..', 'pnpm', 'bin', 'pnpm.mjs');
 function npmRun(args) {
   if (existsSync(npmCli)) {
     return spawnSync(process.execPath, [npmCli, ...args], { cwd: root, stdio: 'inherit' });
