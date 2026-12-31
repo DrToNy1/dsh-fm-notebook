@@ -16,6 +16,7 @@ window.__ModuleLoader__.load({
     const PANEL_ID = 'fm-notebook';
     const PANEL_ORDER = 35;
     const DOCK_POS_KEY = 'fm-notebook:dockPos';
+    const AUTOSAVE_MS = 800;
 
     /* ------------------------------------------------------------ */
     /* store                                                         */
@@ -28,6 +29,8 @@ window.__ModuleLoader__.load({
       notice: '',
       loading: null,
       listeners: new Set(),
+      pendingSaves: new Set(),
+      pendingSelect: null,
       _noticeTimer: null,
 
       emit() {
@@ -92,6 +95,21 @@ window.__ModuleLoader__.load({
         if (!response.ok) throw new Error(data?.error || `请求失败 (${response.status})`);
         await this.load();
         return data;
+      },
+
+      async flushPending() {
+        for (const flush of Array.from(this.pendingSaves)) {
+          try {
+            await flush();
+          } catch {
+            /* ignore */
+          }
+        }
+      },
+
+      requestSelect(kind, id) {
+        this.pendingSelect = { kind, id };
+        this.emit();
       },
     };
 
@@ -536,6 +554,21 @@ window.__ModuleLoader__.load({
 .fn-ctx-item:hover{background:var(--dsw-alias-bg-layer-2)}
 .fn-ctx-item.danger{color:var(--dsw-alias-state-error-primary)}
 .fn-ctx-item.danger:hover{background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent)}
+.fn-dock-todos{display:flex;flex-direction:column;gap:2px;max-height:210px;overflow-y:auto;min-height:110px;padding-right:2px}
+.fn-dock-todo{display:flex;align-items:flex-start;gap:8px;padding:6px 4px;border-radius:8px;transition:background .15s}
+.fn-dock-todo:hover{background:var(--dsw-alias-bg-layer-2)}
+.fn-dock-todo-body{flex:1;min-width:0;text-align:left;border:none;background:transparent;color:inherit;cursor:pointer;font-family:inherit;padding:0;display:block}
+.fn-dock-todo-title{font-size:12.5px;font-weight:550;line-height:1.4;word-break:break-word}
+.fn-dock-todo-meta{font-size:10.5px;color:var(--dsw-alias-label-secondary);display:flex;gap:6px;flex-wrap:wrap;margin-top:2px;align-items:center}
+.fn-dock-empty{padding:20px 8px;text-align:center;color:var(--dsw-alias-label-secondary);font-size:12px}
+.fn-dock-badge{position:absolute;top:-2px;right:-2px;min-width:16px;height:16px;border-radius:999px;background:var(--dsw-alias-state-error-primary);color:#fff;font-size:10px;font-weight:600;display:flex;align-items:center;justify-content:center;padding:0 4px;line-height:1;box-shadow:0 0 0 2px var(--dsw-alias-bg-base)}
+.fn-modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.34);z-index:120;display:flex;align-items:center;justify-content:center;padding:16px;pointer-events:auto}
+.fn-modal{width:360px;max-width:100%;max-height:calc(100vh - 32px);overflow:auto;background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l1);border-radius:16px;box-shadow:0 22px 60px rgba(0,0,0,.32);padding:16px;display:flex;flex-direction:column;gap:10px;color:var(--dsw-alias-label-primary);font-size:12.5px}
+.fn-modal-head{display:flex;align-items:center;justify-content:space-between;font-size:13.5px;font-weight:650}
+.fn-modal .fn-input{width:100%}
+.fn-modal .fn-field-row .fn-input{width:auto;flex:1;min-width:0}
+.fn-modal textarea{width:100%;min-height:70px;resize:vertical;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);padding:8px 10px;font-size:12.5px;line-height:1.6;outline:none;font-family:inherit}
+.fn-modal textarea:focus,.fn-modal .fn-input:focus{border-color:var(--dsw-alias-brand-primary);box-shadow:0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent)}
 `;
 
     function injectStyles() {
@@ -659,23 +692,24 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState(false);
       const [confirmDel, setConfirmDel] = useState(false);
       const [savedAt, setSavedAt] = useState(0);
+      const [convert, setConvert] = useState(null);
+      const [selMenu, setSelMenu] = useState(null);
       const editorRef = useRef(null);
       const initialHtmlRef = useRef(note && note.contentHtml ? note.contentHtml : textToHtml(note ? note.content || '' : ''));
+      const idRef = useRef(note ? note.id : null);
+      const baseRef = useRef(
+        note
+          ? { title: note.title || '', content: note.content || '', contentHtml: note.contentHtml || '', tags: (note.tags || []).join('，'), pinned: !!note.pinned }
+          : { title: '', content: '', contentHtml: '', tags: '', pinned: false },
+      );
+      const savingRef = useRef(false);
+      const pendingRef = useRef(false);
+      const deletedRef = useRef(false);
+      const mountedRef = useRef(true);
+      const saveRef = useRef(null);
 
-      const base = note
-        ? { title: note.title || '', content: note.content || '', contentHtml: note.contentHtml || '', tags: (note.tags || []).join('，'), pinned: !!note.pinned }
-        : { title: '', content: '', contentHtml: '', tags: '', pinned: false };
+      const base = baseRef.current;
       const dirty = title !== base.title || content !== base.content || contentHtml !== base.contentHtml || tagsText !== base.tags || pinned !== base.pinned;
-      const canSave = isNew ? content.trim().length > 0 : dirty;
-
-      function applyNote(next) {
-        if (!next) return;
-        setTitle(next.title || '');
-        setContent(next.content || '');
-        setContentHtml(next.contentHtml || '');
-        setTagsText((next.tags || []).join('，'));
-        setPinned(!!next.pinned);
-      }
 
       function syncFromEditor() {
         const el = editorRef.current;
@@ -749,38 +783,104 @@ window.__ModuleLoader__.load({
         );
       }
 
-      async function save() {
-        if (busy) return;
-        if (isNew && !content.trim()) {
-          store.notify('先写点内容再保存');
+      async function persist() {
+        if (deletedRef.current) return;
+        if (savingRef.current) {
+          pendingRef.current = true;
           return;
         }
-        if (!isNew && !dirty) return;
-        setBusy(true);
+        const b = baseRef.current;
+        if (title === b.title && content === b.content && contentHtml === b.contentHtml && tagsText === b.tags && pinned === b.pinned) return;
+        if (idRef.current == null && !content.trim()) return;
+        const snapshot = { title, content, contentHtml, tags: tagsText, pinned };
+        savingRef.current = true;
+        if (mountedRef.current) setBusy(true);
         try {
           const payload = { title, content, contentHtml, tags: parseTags(tagsText), pinned };
-          if (isNew) {
+          if (idRef.current == null) {
             const result = await store.mutate('POST', '/notes', payload);
             if (result && result.note) {
-              applyNote(result.note);
-              onSaved(result.note);
+              idRef.current = result.note.id;
+              baseRef.current = snapshot;
+              if (mountedRef.current) onSaved(result.note);
             }
-            store.notify('已保存');
           } else {
-            const result = await store.mutate('PATCH', `/notes/${encodeURIComponent(note.id)}`, payload);
-            if (result && result.note) applyNote(result.note);
-            setSavedAt(Date.now());
-            store.notify('已保存');
+            await store.mutate('PATCH', `/notes/${encodeURIComponent(idRef.current)}`, payload);
+            baseRef.current = snapshot;
+            if (mountedRef.current) setSavedAt(Date.now());
           }
         } catch (error) {
-          store.notify(`保存失败：${error.message}`);
+          if (mountedRef.current) store.notify(`保存失败：${error.message}`);
         } finally {
-          setBusy(false);
+          savingRef.current = false;
+          if (mountedRef.current) setBusy(false);
+          if (pendingRef.current) {
+            pendingRef.current = false;
+            saveRef.current?.();
+          }
         }
+      }
+      saveRef.current = persist;
+
+      useEffect(() => {
+        if (!dirty) return undefined;
+        if (idRef.current == null && !content.trim()) return undefined;
+        const timer = setTimeout(() => {
+          saveRef.current?.();
+        }, AUTOSAVE_MS);
+        return () => clearTimeout(timer);
+      }, [title, content, contentHtml, tagsText, pinned]);
+
+      useEffect(() => {
+        mountedRef.current = true;
+        const flush = async () => {
+          await saveRef.current?.();
+        };
+        store.pendingSaves.add(flush);
+        return () => {
+          mountedRef.current = false;
+          store.pendingSaves.delete(flush);
+          saveRef.current?.();
+        };
+      }, []);
+
+      useEffect(() => {
+        if (!selMenu) return undefined;
+        function onDown(event) {
+          if (event.target && event.target.closest && event.target.closest('.fn-ctx-menu')) return;
+          setSelMenu(null);
+        }
+        function onKey(event) {
+          if (event.key === 'Escape') setSelMenu(null);
+        }
+        function onScroll() {
+          setSelMenu(null);
+        }
+        window.addEventListener('mousedown', onDown);
+        window.addEventListener('keydown', onKey);
+        window.addEventListener('scroll', onScroll, true);
+        window.addEventListener('resize', onScroll);
+        return () => {
+          window.removeEventListener('mousedown', onDown);
+          window.removeEventListener('keydown', onKey);
+          window.removeEventListener('scroll', onScroll, true);
+          window.removeEventListener('resize', onScroll);
+        };
+      }, [selMenu]);
+
+      function onEditorContextMenu(event) {
+        const el = editorRef.current;
+        const selection = window.getSelection();
+        const text = selection ? selection.toString().replace(/\u00a0/g, ' ').trim() : '';
+        if (!el || !text) return;
+        if (selection.rangeCount > 0 && !el.contains(selection.getRangeAt(0).commonAncestorContainer)) return;
+        event.preventDefault();
+        setSelMenu({ x: event.clientX, y: event.clientY, text });
       }
 
       async function remove() {
-        if (isNew) {
+        if (idRef.current == null) {
+          deletedRef.current = true;
           onDeleted();
           return;
         }
@@ -789,35 +889,32 @@ window.__ModuleLoader__.load({
           setTimeout(() => setConfirmDel(false), 3000);
           return;
         }
+        deletedRef.current = true;
         try {
-          await store.mutate('DELETE', `/notes/${encodeURIComponent(note.id)}`);
+          await store.mutate('DELETE', `/notes/${encodeURIComponent(idRef.current)}`);
           onDeleted();
           store.notify('已删除');
         } catch (error) {
+          deletedRef.current = false;
           store.notify(`删除失败：${error.message}`);
         }
       }
 
-      async function toTodo() {
+      function openConvertWhole() {
         const text = content.trim();
         if (!text) {
           store.notify('记事是空的，没法转待办');
           return;
         }
-        try {
-          const first = (title.trim() || firstLine(text)).slice(0, 120);
-          const rest = text.split('\n').slice(1).join('\n').trim();
-          await store.mutate('POST', '/todos', { title: first, note: rest, dueAt: null, priority: 'normal', tags: parseTags(tagsText) });
-          store.notify('已转成待办');
-        } catch (error) {
-          store.notify(`转换失败：${error.message}`);
-        }
+        const first = (title.trim() || firstLine(text)).slice(0, 120);
+        const rest = text.split('\n').slice(1).join('\n').trim();
+        setConvert({ title: first, note: rest });
       }
 
       function onKeyDown(event) {
         if ((event.ctrlKey || event.metaKey) && (event.key === 's' || event.key === 'S')) {
           event.preventDefault();
-          save();
+          saveRef.current?.();
         }
       }
 
@@ -885,6 +982,7 @@ window.__ModuleLoader__.load({
               dangerouslySetInnerHTML: { __html: initialHtmlRef.current },
               onInput: syncFromEditor,
               onPaste: onEditorPaste,
+              onContextMenu: onEditorContextMenu,
             }),
           ),
           h(
@@ -903,22 +1001,53 @@ window.__ModuleLoader__.load({
             { className: 'fn-meta-line' },
             h('span', null, note ? `更新于 ${fmtTime(note.updatedAt)}` : '新记事'),
             h('span', null, '·'),
-            h('span', null, 'Ctrl+S 保存'),
+            h('span', null, '自动保存 · Ctrl+S 立即保存'),
             h('span', { style: { flex: 1 } }),
-            dirty
-              ? h('span', { className: 'fn-dirty' }, '有改动未保存')
-              : savedAt
-                ? h('span', { className: 'fn-saved' }, '已保存')
-                : null,
+            busy
+              ? h('span', { className: 'fn-dirty' }, '保存中…')
+              : dirty
+                ? h('span', { className: 'fn-dirty' }, '编辑中…')
+                : savedAt
+                  ? h('span', { className: 'fn-saved' }, '已保存')
+                  : null,
           ),
           h(
             'div',
             { className: 'fn-field-row' },
-            h('button', { className: 'fn-btn primary', onClick: save, disabled: busy || !canSave }, busy ? '保存中…' : '保存'),
-            h('button', { className: 'fn-btn', onClick: toTodo, disabled: isNew }, '转为待办'),
+            h('button', { className: 'fn-btn', onClick: openConvertWhole, disabled: !content.trim() }, '转为待办'),
             confirmDel ? h('button', { className: 'fn-btn danger', onClick: remove }, '确认删除') : null,
           ),
         ),
+        selMenu
+          ? h(
+              'div',
+              {
+                className: 'fn-ctx-menu',
+                style: {
+                  left: `${Math.max(8, Math.min(selMenu.x, window.innerWidth - 170))}px`,
+                  top: `${Math.max(8, Math.min(selMenu.y, window.innerHeight - 44))}px`,
+                },
+                role: 'menu',
+              },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'fn-ctx-item',
+                  onClick: () => {
+                    const lines = selMenu.text.split('\n').map((item) => item.trim()).filter(Boolean);
+                    const t = (lines[0] || selMenu.text).slice(0, 120);
+                    const rest = lines.slice(1).join('\n').trim();
+                    setSelMenu(null);
+                    setConvert({ title: t, note: rest });
+                  },
+                },
+                h(PlusIcon, { size: 13 }),
+                '转为待办',
+              ),
+            )
+          : null,
+        convert ? h(ConvertTodoDialog, { initial: convert, onClose: () => setConvert(null) }) : null,
       );
     }
 
@@ -933,17 +1062,26 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState(false);
       const [confirmDel, setConfirmDel] = useState(false);
       const [savedAt, setSavedAt] = useState(0);
+      const idRef = useRef(todo ? todo.id : null);
+      const baseRef = useRef(
+        todo
+          ? {
+              title: todo.title || '',
+              note: todo.note || '',
+              due: toDateInput(todo.dueAt),
+              remind: toDateTimeInput(todo.remindAt),
+              tags: (todo.tags || []).join('，'),
+              priority: todo.priority || 'normal',
+            }
+          : { title: '', note: '', due: '', remind: '', tags: '', priority: 'normal' },
+      );
+      const savingRef = useRef(false);
+      const pendingRef = useRef(false);
+      const deletedRef = useRef(false);
+      const mountedRef = useRef(true);
+      const saveRef = useRef(null);
 
-      const base = todo
-        ? {
-            title: todo.title || '',
-            note: todo.note || '',
-            due: toDateInput(todo.dueAt),
-            remind: toDateTimeInput(todo.remindAt),
-            tags: (todo.tags || []).join('，'),
-            priority: todo.priority || 'normal',
-          }
-        : { title: '', note: '', due: '', remind: '', tags: '', priority: 'normal' };
+      const base = baseRef.current;
       const dirty =
         title !== base.title ||
         note !== base.note ||
@@ -951,16 +1089,19 @@ window.__ModuleLoader__.load({
         remind !== base.remind ||
         tagsText !== base.tags ||
         priority !== base.priority;
-      const canSave = isNew ? title.trim().length > 0 : dirty;
 
-      async function save() {
-        if (busy) return;
-        if (isNew && !title.trim()) {
-          store.notify('先写待办标题');
+      async function persist() {
+        if (deletedRef.current) return;
+        if (savingRef.current) {
+          pendingRef.current = true;
           return;
         }
-        if (!isNew && !dirty) return;
-        setBusy(true);
+        const b = baseRef.current;
+        if (title === b.title && note === b.note && due === b.due && remind === b.remind && tagsText === b.tags && priority === b.priority) return;
+        if (idRef.current == null && !title.trim()) return;
+        const snapshot = { title, note, due, remind, tags: tagsText, priority };
+        savingRef.current = true;
+        if (mountedRef.current) setBusy(true);
         try {
           const payload = {
             title: title.trim(),
@@ -970,28 +1111,66 @@ window.__ModuleLoader__.load({
             tags: parseTags(tagsText),
             priority,
           };
-          if (isNew) {
+          if (idRef.current == null) {
             const result = await store.mutate('POST', '/todos', payload);
-            if (result && result.todo) onSaved(result.todo);
-            store.notify('已添加待办');
+            if (result && result.todo) {
+              idRef.current = result.todo.id;
+              baseRef.current = snapshot;
+              if (mountedRef.current) onSaved(result.todo);
+              if (done) {
+                try {
+                  await store.mutate('PATCH', `/todos/${encodeURIComponent(idRef.current)}`, { done: true });
+                } catch {
+                  /* ignore */
+                }
+              }
+            }
           } else {
-            await store.mutate('PATCH', `/todos/${encodeURIComponent(todo.id)}`, payload);
-            setSavedAt(Date.now());
-            store.notify('已保存');
+            await store.mutate('PATCH', `/todos/${encodeURIComponent(idRef.current)}`, payload);
+            baseRef.current = snapshot;
+            if (mountedRef.current) setSavedAt(Date.now());
           }
         } catch (error) {
-          store.notify(`保存失败：${error.message}`);
+          if (mountedRef.current) store.notify(`保存失败：${error.message}`);
         } finally {
-          setBusy(false);
+          savingRef.current = false;
+          if (mountedRef.current) setBusy(false);
+          if (pendingRef.current) {
+            pendingRef.current = false;
+            saveRef.current?.();
+          }
         }
       }
+      saveRef.current = persist;
+
+      useEffect(() => {
+        if (!dirty) return undefined;
+        if (idRef.current == null && !title.trim()) return undefined;
+        const timer = setTimeout(() => {
+          saveRef.current?.();
+        }, AUTOSAVE_MS);
+        return () => clearTimeout(timer);
+      }, [title, note, due, remind, tagsText, priority]);
+
+      useEffect(() => {
+        mountedRef.current = true;
+        const flush = async () => {
+          await saveRef.current?.();
+        };
+        store.pendingSaves.add(flush);
+        return () => {
+          mountedRef.current = false;
+          store.pendingSaves.delete(flush);
+          saveRef.current?.();
+        };
+      }, []);
 
       async function toggleDone() {
         const next = !done;
         setDone(next);
-        if (isNew) return;
+        if (idRef.current == null) return;
         try {
-          await store.mutate('PATCH', `/todos/${encodeURIComponent(todo.id)}`, { done: next });
+          await store.mutate('PATCH', `/todos/${encodeURIComponent(idRef.current)}`, { done: next });
         } catch (error) {
           setDone(!next);
           store.notify(`操作失败：${error.message}`);
@@ -999,7 +1178,8 @@ window.__ModuleLoader__.load({
       }
 
       async function remove() {
-        if (isNew) {
+        if (idRef.current == null) {
+          deletedRef.current = true;
           onDeleted();
           return;
         }
@@ -1008,11 +1188,13 @@ window.__ModuleLoader__.load({
           setTimeout(() => setConfirmDel(false), 3000);
           return;
         }
+        deletedRef.current = true;
         try {
-          await store.mutate('DELETE', `/todos/${encodeURIComponent(todo.id)}`);
+          await store.mutate('DELETE', `/todos/${encodeURIComponent(idRef.current)}`);
           onDeleted();
           store.notify('已删除');
         } catch (error) {
+          deletedRef.current = false;
           store.notify(`删除失败：${error.message}`);
         }
       }
@@ -1020,7 +1202,7 @@ window.__ModuleLoader__.load({
       function onKeyDown(event) {
         if ((event.ctrlKey || event.metaKey) && (event.key === 's' || event.key === 'S')) {
           event.preventDefault();
-          save();
+          saveRef.current?.();
         }
       }
 
@@ -1100,17 +1282,139 @@ window.__ModuleLoader__.load({
               ),
             ),
             h('span', { style: { flex: 1 } }),
-            dirty
-              ? h('span', { className: 'fn-dirty', style: { fontSize: 11 } }, '有改动未保存')
-              : savedAt
-                ? h('span', { className: 'fn-saved', style: { fontSize: 11 } }, '已保存')
-                : null,
+            busy
+              ? h('span', { className: 'fn-dirty', style: { fontSize: 11 } }, '保存中…')
+              : dirty
+                ? h('span', { className: 'fn-dirty', style: { fontSize: 11 } }, '编辑中…')
+                : savedAt
+                  ? h('span', { className: 'fn-saved', style: { fontSize: 11 } }, '已保存')
+                  : null,
           ),
           h(
             'div',
             { className: 'fn-field-row' },
-            h('button', { className: 'fn-btn primary', onClick: save, disabled: busy || !canSave }, busy ? '保存中…' : isNew ? '添加' : '保存'),
             confirmDel ? h('button', { className: 'fn-btn danger', onClick: remove }, '确认删除') : null,
+          ),
+        ),
+      );
+    }
+
+    function ConvertTodoDialog({ initial, onClose }) {
+      const [title, setTitle] = useState(initial && initial.title ? initial.title : '');
+      const [note, setNote] = useState(initial && initial.note ? initial.note : '');
+      const [due, setDue] = useState('');
+      const [remind, setRemind] = useState('');
+      const [tagsText, setTagsText] = useState('');
+      const [priority, setPriority] = useState('normal');
+      const [busy, setBusy] = useState(false);
+
+      useEffect(() => {
+        function onKey(event) {
+          if (event.key === 'Escape') onClose();
+        }
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+      }, []);
+
+      async function submit() {
+        if (busy) return;
+        const t = title.trim();
+        if (!t) {
+          store.notify('先写待办标题');
+          return;
+        }
+        setBusy(true);
+        try {
+          await store.mutate('POST', '/todos', {
+            title: t,
+            note,
+            dueAt: fromDateInput(due),
+            remindAt: fromDateTimeInput(remind),
+            priority,
+            tags: parseTags(tagsText),
+          });
+          store.notify('已加入待办');
+          onClose();
+        } catch (error) {
+          store.notify(`添加失败：${error.message}`);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      return h(
+        'div',
+        {
+          className: 'fn-modal-mask',
+          onMouseDown: (event) => {
+            if (event.target === event.currentTarget) onClose();
+          },
+        },
+        h(
+          'div',
+          { className: 'fn-modal', role: 'dialog', 'aria-modal': true },
+          h(
+            'div',
+            { className: 'fn-modal-head' },
+            h('span', null, '转为待办'),
+            h('button', { className: 'fn-icon-btn', title: '关闭', onClick: onClose }, h(CloseIcon, { size: 13 })),
+          ),
+          h('input', {
+            className: 'fn-input',
+            value: title,
+            placeholder: '待办标题',
+            onChange: (event) => setTitle(event.target.value),
+            spellCheck: false,
+          }),
+          h('textarea', {
+            value: note,
+            placeholder: '备注（可选）',
+            onChange: (event) => setNote(event.target.value),
+            spellCheck: false,
+          }),
+          h(
+            'div',
+            { className: 'fn-field-row' },
+            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, '截止日期'),
+            h('input', { className: 'fn-input', type: 'date', value: due, onChange: (event) => setDue(event.target.value) }),
+            due ? h('button', { className: 'fn-btn ghost', onClick: () => setDue('') }, '清除') : null,
+          ),
+          h(
+            'div',
+            { className: 'fn-field-row' },
+            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, '提醒时间'),
+            h('input', { className: 'fn-input', type: 'datetime-local', value: remind, onChange: (event) => setRemind(event.target.value) }),
+            remind ? h('button', { className: 'fn-btn ghost', onClick: () => setRemind('') }, '清除') : null,
+          ),
+          h(
+            'div',
+            { className: 'fn-field-row' },
+            h('input', {
+              className: 'fn-input fn-grow',
+              value: tagsText,
+              placeholder: '标签，用逗号分隔',
+              onChange: (event) => setTagsText(event.target.value),
+              spellCheck: false,
+            }),
+          ),
+          h(
+            'div',
+            { className: 'fn-field-row' },
+            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, '优先级'),
+            ['low', 'normal', 'high'].map((value) =>
+              h(
+                'button',
+                { key: value, className: `fn-pill${priority === value ? ' active' : ''}`, onClick: () => setPriority(value) },
+                value === 'low' ? '低' : value === 'normal' ? '普通' : '高',
+              ),
+            ),
+          ),
+          h(
+            'div',
+            { className: 'fn-field-row' },
+            h('span', { style: { flex: 1 } }),
+            h('button', { className: 'fn-btn', onClick: onClose }, '取消'),
+            h('button', { className: 'fn-btn primary', onClick: submit, disabled: busy || !title.trim() }, busy ? '添加中…' : '加入待办'),
           ),
         ),
       );
@@ -1168,6 +1472,7 @@ window.__ModuleLoader__.load({
       const [tagFilter, setTagFilter] = useState(null);
       const [sel, setSel] = useState(null);
       const [menu, setMenu] = useState(null);
+      const [editorKey, setEditorKey] = useState(0);
 
       const notes = useMemo(() => sortNotes(snap.notes), [snap.notes]);
       const todos = useMemo(() => sortTodos(snap.todos), [snap.todos]);
@@ -1237,6 +1542,17 @@ window.__ModuleLoader__.load({
           window.removeEventListener('scroll', closeOnResize, true);
         };
       }, [menuOpen]);
+
+      useEffect(() => {
+        const pending = store.pendingSelect;
+        if (!pending) return;
+        store.pendingSelect = null;
+        store.flushPending();
+        setTab(pending.kind === 'note' ? 'notes' : 'todos');
+        setTagFilter(null);
+        setEditorKey((k) => k + 1);
+        setSel({ kind: pending.kind, id: pending.id });
+      }, [snap]);
 
       function openMenu(kind, id, x, y) {
         setMenu({ kind, id, x, y, confirm: false });
@@ -1317,6 +1633,7 @@ window.__ModuleLoader__.load({
 
       async function deleteMenuItem(kind, item) {
         try {
+          await store.flushPending();
           await store.mutate('DELETE', kind === 'note' ? `/notes/${encodeURIComponent(item.id)}` : `/todos/${encodeURIComponent(item.id)}`);
           if (sel && sel.kind === kind && sel.id === item.id) setSel(null);
           setMenu(null);
@@ -1326,17 +1643,25 @@ window.__ModuleLoader__.load({
         }
       }
 
-      function switchTab(next) {
+      async function switchTab(next) {
+        await store.flushPending();
         setTab(next);
         setTagFilter(null);
-        if (sel && sel.kind !== next) setSel(null);
+        if (sel && sel.kind !== next) {
+          setEditorKey((k) => k + 1);
+          setSel(null);
+        }
       }
 
-      function startNew() {
+      async function startNew() {
+        await store.flushPending();
+        setEditorKey((k) => k + 1);
         setSel({ kind: tab === 'notes' ? 'note' : 'todo', id: null });
       }
 
-      function selectItem(kind, id) {
+      async function selectItem(kind, id) {
+        await store.flushPending();
+        setEditorKey((k) => k + 1);
         setSel({ kind, id });
       }
 
@@ -1502,25 +1827,29 @@ window.__ModuleLoader__.load({
           { className: 'fn-main' },
           sel == null
             ? h(EmptyState, {
-                onNewNote: () => {
+                onNewNote: async () => {
+                  await store.flushPending();
                   setTab('notes');
+                  setEditorKey((k) => k + 1);
                   setSel({ kind: 'note', id: null });
                 },
-                onNewTodo: () => {
+                onNewTodo: async () => {
+                  await store.flushPending();
                   setTab('todos');
+                  setEditorKey((k) => k + 1);
                   setSel({ kind: 'todo', id: null });
                 },
               })
             : sel.kind === 'note'
               ? h(NoteEditor, {
-                  key: sel.id || 'new-note',
+                  key: editorKey,
                   note: current || null,
                   isNew: !sel.id,
                   onSaved: (note) => setSel({ kind: 'note', id: note.id }),
                   onDeleted: () => setSel(null),
                 })
               : h(TodoEditor, {
-                  key: sel.id || 'new-todo',
+                  key: editorKey,
                   todo: current || null,
                   isNew: !sel.id,
                   onSaved: (todo) => setSel({ kind: 'todo', id: todo.id }),
@@ -1557,12 +1886,15 @@ window.__ModuleLoader__.load({
       };
     }
 
-    function QuickDock({ onOpenPanel }) {
+    function QuickDock({ onOpenPanel, onOpenTodo }) {
       const [open, setOpen] = useState(false);
+      const [dockTab, setDockTab] = useState('capture');
       const [text, setText] = useState('');
       const [busy, setBusy] = useState(false);
       const [flash, setFlash] = useState('');
       const [toasts, setToasts] = useState([]);
+      const snap = useStore();
+      const openTodos = sortTodos((snap.todos || []).filter((item) => !item.done));
       const [pos, setPos] = useState(() => {
         try {
           const raw = localStorage.getItem(DOCK_POS_KEY);
@@ -1719,7 +2051,7 @@ window.__ModuleLoader__.load({
       }
 
       const cardW = 340;
-      const cardH = 260;
+      const cardH = dockTab === 'capture' ? 300 : 330;
       const cardLeft = Math.min(Math.max(8, pos.x > window.innerWidth / 2 ? pos.x - cardW - 10 : pos.x + 50), Math.max(8, window.innerWidth - cardW - 8));
       const cardTop = Math.min(Math.max(8, pos.y > window.innerHeight / 2 ? pos.y - cardH + 30 : pos.y + 50), Math.max(8, window.innerHeight - cardH - 8));
 
@@ -1737,28 +2069,95 @@ window.__ModuleLoader__.load({
                   'div',
                   { className: 'fn-dock-head-title' },
                   h('div', { className: 'fn-dock-head-icon' }, h(PencilIcon, { size: 14 })),
-                  h('span', null, '快速记录'),
+                  h('span', null, '记事本'),
                 ),
                 h('button', { className: 'fn-icon-btn', title: '关闭', onClick: () => setOpen(false) }, h(CloseIcon, { size: 13 })),
               ),
-              h('textarea', {
-                ref: taRef,
-                value: text,
-                placeholder: '想到什么就先记下来…\n存为待办时，第一行会当作标题',
-                onChange: (event) => setText(event.target.value),
-                onKeyDown: (event) => {
-                  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
-                    event.preventDefault();
-                    save('note');
-                  }
-                },
-              }),
               h(
                 'div',
-                { className: 'fn-dock-actions' },
-                h('button', { className: 'fn-btn primary', onClick: () => save('note'), disabled: busy || !text.trim() }, '存为记事'),
-                h('button', { className: 'fn-btn', onClick: () => save('todo'), disabled: busy || !text.trim() }, '存为待办'),
+                { className: 'fn-tabs', style: { padding: 0 }, role: 'tablist' },
+                h(
+                  'button',
+                  { className: `fn-tab${dockTab === 'capture' ? ' active' : ''}`, role: 'tab', onClick: () => setDockTab('capture') },
+                  '快速记录',
+                ),
+                h(
+                  'button',
+                  { className: `fn-tab${dockTab === 'todos' ? ' active' : ''}`, role: 'tab', onClick: () => setDockTab('todos') },
+                  '待办',
+                  h('span', { className: 'fn-count' }, String(openTodos.length)),
+                ),
               ),
+              dockTab === 'capture'
+                ? [
+                    h('textarea', {
+                      key: 'ta',
+                      ref: taRef,
+                      value: text,
+                      placeholder: '想到什么就先记下来…\n存为待办时，第一行会当作标题',
+                      onChange: (event) => setText(event.target.value),
+                      onKeyDown: (event) => {
+                        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+                          event.preventDefault();
+                          save('note');
+                        }
+                      },
+                    }),
+                    h(
+                      'div',
+                      { key: 'actions', className: 'fn-dock-actions' },
+                      h('button', { className: 'fn-btn primary', onClick: () => save('note'), disabled: busy || !text.trim() }, '存为记事'),
+                      h('button', { className: 'fn-btn', onClick: () => save('todo'), disabled: busy || !text.trim() }, '存为待办'),
+                    ),
+                  ]
+                : h(
+                    'div',
+                    { className: 'fn-dock-todos' },
+                    openTodos.length === 0
+                      ? h('div', { className: 'fn-dock-empty' }, '暂无未完成待办')
+                      : openTodos.map((todo) =>
+                          h(
+                            'div',
+                            { key: todo.id, className: 'fn-dock-todo' },
+                            h(
+                              'button',
+                              {
+                                className: 'fn-todo-check',
+                                title: '标记为完成',
+                                onClick: (event) => {
+                                  event.stopPropagation();
+                                  toggleTodo(todo);
+                                },
+                              },
+                              null,
+                            ),
+                            h(
+                              'button',
+                              {
+                                className: 'fn-dock-todo-body',
+                                title: '打开这条待办',
+                                onClick: () => {
+                                  if (onOpenTodo) onOpenTodo(todo.id);
+                                },
+                              },
+                              h('div', { className: 'fn-dock-todo-title' }, todoTitle(todo)),
+                              h(
+                                'div',
+                                { className: 'fn-dock-todo-meta' },
+                                todo.dueAt ? h('span', { className: `fn-due ${dueClass(todo.dueAt)}` }, h(CalendarIcon, { size: 11 }), ' ', fmtDue(todo.dueAt)) : null,
+                                todo.remindAt ? h('span', { className: 'fn-remind-tag' }, h(BellIcon, { size: 11 }), ' ', fmtRemind(todo.remindAt)) : null,
+                                todo.priority !== 'normal'
+                                  ? h('span', {
+                                      className: 'fn-dot',
+                                      style: { background: todo.priority === 'high' ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-state-idle-primary)' },
+                                    })
+                                  : null,
+                                todo.priority !== 'normal' ? h('span', null, todo.priority === 'high' ? '高优先' : '低优先') : null,
+                              ),
+                            ),
+                          ),
+                        ),
+                  ),
               h(
                 'div',
                 { className: 'fn-dock-flash' },
@@ -1784,6 +2183,9 @@ window.__ModuleLoader__.load({
             onClick: (event) => event.preventDefault(),
           },
           h(PencilIcon, { size: 18 }),
+          openTodos.length > 0
+            ? h('span', { className: 'fn-dock-badge' }, openTodos.length > 99 ? '99+' : String(openTodos.length))
+            : null,
         ),
         h(
           'div',
@@ -1835,14 +2237,23 @@ window.__ModuleLoader__.load({
         }
       };
 
-      const closePanel = () => selectPanel(null);
+      const closePanel = async () => {
+        await store.flushPending();
+        selectPanel(null);
+      };
 
       function Page() {
         return h(NotebookPage, { onClose: closePanel });
       }
 
       function DockWrap() {
-        return h(QuickDock, { onOpenPanel: () => selectPanel(PANEL_ID) });
+        return h(QuickDock, {
+          onOpenPanel: () => selectPanel(PANEL_ID),
+          onOpenTodo: (id) => {
+            store.requestSelect('todo', id);
+            selectPanel(PANEL_ID);
+          },
+        });
       }
 
       try {
