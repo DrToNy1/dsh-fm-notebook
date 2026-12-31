@@ -56,6 +56,28 @@ const version = nextVersion(pkg.version, spec);
 const tag = `v${version}`;
 log(`当前版本 ${pkg.version} → 目标版本 ${version}${dryRun ? '（演练，不真改）' : ''}`);
 
+function releaseBody() {
+  return [
+    '## 中文',
+    '',
+    'DSH 侧边栏里的个人记事本 + 待办清单：记事（富文本）、待办（截止/提醒/优先级/标签）、悬浮快速记录、回收站、备份导入导出、搜索增强、待办分组、聊天里存到记事本；数据只存本机。',
+    '',
+    '安装：`dsh plugin --profile web add dsh-fm-notebook`（或在 DSH 插件市场搜索 `dsh-fm-notebook`；也可下载本 Release 的 `.tgz` 包）',
+    '',
+    '反馈：发邮件到 fy.meng@hotmail.com，或到 GitHub Issues / Discussions 提意见。',
+    '',
+    '## English',
+    '',
+    'Personal notebook and to-do list in the DSH sidebar: rich-text notes, todos with due dates / reminders / priorities / tags, floating quick capture, trash (7-day restore), backup export/import, enhanced search, todo grouping, and save-from-chat. Data stays on this machine.',
+    '',
+    'Install: `dsh plugin --profile web add dsh-fm-notebook` (or search `dsh-fm-notebook` in the DSH plugin marketplace; a `.tgz` is attached to this release).',
+    '',
+    'Feedback: email fy.meng@hotmail.com, or open an issue / discussion on GitHub: https://github.com/DrToNy1/dsh-fm-notebook/issues',
+    '',
+    `Version: ${version}`,
+  ].join('\n');
+}
+
 // ---------- 1) 语法检查 ----------
 for (const file of ['index.js', 'client.js']) {
   const r = spawnSync(process.execPath, ['--check', file], { cwd: root, stdio: 'inherit' });
@@ -159,7 +181,7 @@ if (!skipGithub) {
     const rel = await fetch(`https://api.github.com/repos/${repoSlug}/releases`, {
       method: 'POST',
       headers: { ...headers, 'content-type': 'application/json' },
-      body: JSON.stringify({ tag_name: tag, name: tag, draft: false, prerelease: false }),
+      body: JSON.stringify({ tag_name: tag, name: tag, body: releaseBody(), draft: false, prerelease: false }),
     });
     if (!rel.ok) {
       console.warn(`⚠ 创建 Release 失败（${rel.status}）：${(await rel.text()).slice(0, 200)}`);

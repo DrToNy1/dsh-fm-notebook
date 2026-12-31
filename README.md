@@ -4,14 +4,24 @@ DSH 侧边栏里的个人记事本 + 待办清单（独立插件，数据只存�
 
 A personal notebook and to-do list inside DeepSeek Harness (DSH): open the 记事本 entry at the bottom of the left sidebar to write notes and to-dos by hand, or ask the assistant to record them for you. All data stays on this machine.
 
+## 反馈 / Feedback
+
+- 修改意见或建议：发邮件到 **fy.meng@hotmail.com**，或到 GitHub Issues 提 issue：<https://github.com/DrToNy1/dsh-fm-notebook/issues>；也欢迎在 Discussions 讨论：<https://github.com/DrToNy1/dsh-fm-notebook/discussions>
+- Feedback / suggestions: email **fy.meng@hotmail.com**, or open an issue at <https://github.com/DrToNy1/dsh-fm-notebook/issues>. Discussions: <https://github.com/DrToNy1/dsh-fm-notebook/discussions>.
+
 ## 功能
 
 - **左侧边栏底部「记事本」入口** → 打开独立页面，分「记事」「待办」两个页签
-  - **记事**：写灵感、下一步计划、信息片段；支持标题、正文、标签、置顶、搜索、导出 Markdown；可一键「转为待办」
-  - **待办**：标题、说明、截止日期、优先级（低/普通/高）、标签、提醒时间；勾选完成变灰 + 删除线；可导出 Markdown
-  - **标签筛选**：记事和待办都能按标签筛选
-  - **到点提醒**：设置提醒时间后，到点在页面内弹提示（可选系统通知）
-- **右下角悬浮快速记录按钮**：可拖动、可收起，点开直接写，一键存为记事或待办
+  - **记事**：富文本（加粗/斜体/下划线/字号/列表）、标题、正文、标签、置顶、搜索、导出 Markdown；右键菜单（置顶/复制/导出/删除）；可一键「转为待办」，也可选中文字右键「转为待办」
+  - **待办**：标题、说明、截止日期、优先级（低/普通/高）、标签、提醒时间、稍后提醒（10 分钟/1 小时/明天）；勾选完成变灰 + 删除线；按「逾期/今天/未来/无日期/已完成」分组；可显示已完成
+  - **无感保存**：修改后自动保存，`Ctrl+S` 立即保存
+  - **搜索**：`Ctrl+K` 聚焦搜索框，标题/内容/标签都能搜，命中高亮；标签筛选
+  - **快速记录**：输入 `#标签` 自动变标签，`!高`/`!低` 设优先级
+  - **回收站**：删除的记事/待办 7 天内可恢复，也可手动清空
+  - **备份/导入**：导出全部 JSON、导入 JSON（覆盖现有数据）
+  - **到点提醒**：设置提醒时间后，到点在页面内弹提示（可稍后提醒）
+- **右下角悬浮快速记录按钮**：可拖动、可收起，点开直接写（记事/待办两个页签），一键存为记事或待办；有未完成待办数量角标
+- **聊天里存到记事本**：聊天里选中文字 → 悬浮胶囊「存到记事本」；助手消息底部图标一键存整条回复
 - **对话中让助手代记**：对助手说「记到记事本 / 记个待办 / 帮我找找记事本里关于 X 的内容」，助手通过 8 个 `notebook_*` 工具读写
 - **数据文件**：`$DSH_HOME/fm-notebook/data.json`（默认 `%USERPROFILE%\.dsh\fm-notebook\data.json`），纯文本 JSON，可直接备份/拷走；不联网
 
@@ -104,6 +114,37 @@ node .verify/smoke-host.mjs
 ![空状态页](screenshots/03-empty-state.png)
 
 以上截图同时登记在 `screenshots.json` 里（1–8 张），插件市场会按这个顺序展示。
+
+## English
+
+A personal notebook and to-do list inside DeepSeek Harness (DSH). Open the **记事本** entry at the bottom of the left sidebar, or use the floating quick-capture button in the bottom-right corner. All data stays on this machine.
+
+### Features
+
+- **Sidebar panel**: Notes and Todos tabs
+  - Notes: rich text (bold / italic / underline / font size / lists), title, tags, pin, search, export to Markdown, right-click menu, convert a note (or a selected sentence) to a todo
+  - Todos: title, note, due date, priority (low / normal / high), tags, reminder time, snooze (10 min / 1 hour / tomorrow); grouped by Overdue / Today / Future / No date / Done; show-done toggle
+  - Autosave (800 ms debounce) with `Ctrl+S` to save immediately
+  - `Ctrl+K` focuses search; search covers title, content, tags with highlights
+  - Quick capture: `#tag` becomes a tag, `!high` / `!low` sets priority
+  - Trash: deleted notes and todos can be restored within 7 days, or emptied manually
+  - Backup: export all data as JSON; import JSON (overwrites current data)
+- **Floating quick-capture button**: draggable, collapsible; Notes / Todos tabs; uncompleted-count badge
+- **Save from chat**: select text in a chat message and click "存到记事本" in the floating pill, or click the notebook icon under an assistant reply to save the whole reply
+- **Assistant tools**: ask the assistant to "记到记事本 / 记个待办 / find my notes about X" — it uses 8 `notebook_*` tools
+- **Data**: `$DSH_HOME/fm-notebook/data.json` (default `%USERPROFILE%\.dsh\fm-notebook\data.json`), plain JSON, local only
+
+### Install
+
+```bash
+dsh plugin --profile web add dsh-fm-notebook
+```
+
+or search `dsh-fm-notebook` in the DSH plugin marketplace / "Discover". GitHub release tarballs: <https://github.com/DrToNy1/dsh-fm-notebook/releases/latest>.
+
+### Feedback
+
+Email **fy.meng@hotmail.com**, or open an issue at <https://github.com/DrToNy1/dsh-fm-notebook/issues>. Discussions: <https://github.com/DrToNy1/dsh-fm-notebook/discussions>.
 
 ## 许可证
 
