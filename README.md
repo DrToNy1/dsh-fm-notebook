@@ -33,6 +33,10 @@ dsh plugin --profile web add github:DrToNy1/dsh-fm-notebook
 
 （如遇到 `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`，说明 pnpm 不允许运行该依赖的构建脚本；改用 npm 安装或 GitHub Release 的 `.tgz` 包。）
 
+- GitHub 仓库：<https://github.com/DrToNy1/dsh-fm-notebook>
+- 发布包（Release）：<https://github.com/DrToNy1/dsh-fm-notebook/releases/latest>
+- npm 包：<https://www.npmjs.com/package/dsh-fm-notebook>
+
 ### 本地开发目录
 
 在 DSH 插件管理里用 `install_bundle` 指向本目录，或：
@@ -89,7 +93,7 @@ node .verify/smoke-host.mjs
 
 ## 截图
 
-（待补充）
+截图会补充在仓库的 `screenshots.json` 里。
 
 ## 许可证
 
