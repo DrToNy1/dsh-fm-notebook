@@ -113,6 +113,19 @@ assert(!rich.contentHtml.includes('color:red') && !rich.contentHtml.includes('sc
 const plainUpdate = await call('PATCH', `/api/fm-notebook/notes/${rich.id}`, { content: '纯文本' });
 assert(JSON.parse(plainUpdate.body).note.contentHtml === '', 'plain content update clears stale contentHtml');
 
+// Table content: table tags allowed, colspan/rowspan preserved, unsafe markup stripped.
+const tableRes = await call('POST', '/api/fm-notebook/notes', {
+  content: '表格 A B',
+  contentHtml:
+    '<table><thead><tr><th>列1</th><th>列2</th></tr></thead><tbody><tr><td colspan="2">A</td></tr><tr><td><script>alert(1)</script>B</td><td onclick="x()">C</td></tr></tbody></table>',
+});
+const tableNote = JSON.parse(tableRes.body).note;
+assert(
+  tableRes.status === 200 && tableNote.contentHtml.includes('<table>') && tableNote.contentHtml.includes('<td colspan="2">'),
+  'contentHtml keeps table markup and colspan',
+);
+assert(!tableNote.contentHtml.includes('script') && !tableNote.contentHtml.includes('onclick'), 'table cell unsafe markup stripped');
+
 // Trash: soft delete, list, restore, empty.
 const trashRes = await call('GET', '/api/fm-notebook/trash');
 const trash = JSON.parse(trashRes.body);

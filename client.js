@@ -196,6 +196,13 @@ window.__ModuleLoader__.load({
         noMessageText: '这条消息没有可保存的文字',
         saveSelectionTitle: '把选中的文字存到记事本',
         saveToNotebook: '存到记事本',
+        saveSelectionTodoTitle: '把选中的文字存为待办',
+        tableLabel: '表格',
+        tableTitle: '插入表格',
+        tableRows: '行数',
+        tableCols: '列数',
+        tableInsert: '插入',
+        tableEmptyCell: '空',
       },
       en: {
         loadFailed: 'Failed to load',
@@ -368,6 +375,13 @@ window.__ModuleLoader__.load({
         noMessageText: 'This message has no text to save',
         saveSelectionTitle: 'Save selected text to the notebook',
         saveToNotebook: 'Save to notebook',
+        saveSelectionTodoTitle: 'Save selected text as a to-do',
+        tableLabel: 'Table',
+        tableTitle: 'Insert table',
+        tableRows: 'Rows',
+        tableCols: 'Columns',
+        tableInsert: 'Insert',
+        tableEmptyCell: 'Empty',
       },
     };
     let activeLocale = 'zh';
@@ -572,6 +586,23 @@ window.__ModuleLoader__.load({
           return `${items.map((li, index) => `${tag === 'OL' ? `${index + 1}.` : '-'} ${walk(li).trim()}`).join('\n')}\n`;
         }
         if (tag === 'LI') return inner();
+        if (tag === 'TABLE') {
+          const rows = Array.from(node.querySelectorAll('tr'));
+          if (rows.length === 0) return inner();
+          const matrix = rows.map((tr) =>
+            Array.from(tr.children)
+              .filter((cell) => cell.tagName === 'TH' || cell.tagName === 'TD')
+              .map((cell) => walk(cell).replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim()),
+          );
+          const width = Math.max(...matrix.map((row) => row.length));
+          const lines = matrix.map((cells) => {
+            const padded = Array.from({ length: width }, (_, index) => cells[index] || '');
+            return `| ${padded.join(' | ')} |`;
+          });
+          const sep = `| ${Array.from({ length: width }, () => '---').join(' | ')} |`;
+          lines.splice(1, 0, sep);
+          return `${lines.join('\n')}\n`;
+        }
         if (tag === 'DIV' || tag === 'P') return `${inner()}\n`;
         if (tag === 'SPAN') {
           const style = node.getAttribute('style') || '';
@@ -1035,6 +1066,9 @@ window.__ModuleLoader__.load({
 .fn-editor-content{flex:1;min-height:180px;width:100%;border:none;background:transparent;color:var(--dsw-alias-label-primary);font-size:13.5px;line-height:1.9;outline:none;font-family:inherit;padding:0;white-space:normal;word-break:break-word;overflow-wrap:anywhere}
 .fn-editor-content ul,.fn-editor-content ol{margin:4px 0;padding-left:22px}
 .fn-editor-content li{margin:2px 0}
+.fn-editor-content table{border-collapse:collapse;width:100%;margin:6px 0}
+.fn-editor-content th,.fn-editor-content td{border:1px solid color-mix(in srgb, var(--dsw-alias-label-primary) 22%, var(--dsw-alias-border-l1));padding:4px 8px;min-width:36px;vertical-align:top;text-align:left}
+.fn-editor-content th{background:color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);font-weight:600}
 .fn-editor-placeholder{position:absolute;left:0;top:0;color:var(--dsw-alias-label-secondary);opacity:.6;font-size:13.5px;line-height:1.9;pointer-events:none}
 .fn-ctx-menu{position:fixed;z-index:90;min-width:150px;background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l1);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.28);padding:4px;display:flex;flex-direction:column;gap:2px}
 .fn-ctx-item{display:flex;align-items:center;gap:8px;width:100%;height:30px;padding:0 10px;border:none;border-radius:7px;background:transparent;color:var(--dsw-alias-label-primary);font-size:12.5px;font-family:inherit;cursor:pointer;text-align:left}
@@ -1195,6 +1229,73 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function TableDialog({ initial, onClose, onInsert }) {
+      const [rows, setRows] = useState(String(initial && initial.rows ? initial.rows : 3));
+      const [cols, setCols] = useState(String(initial && initial.cols ? initial.cols : 3));
+
+      useEffect(() => {
+        function onKey(event) {
+          if (event.key === 'Escape') onClose();
+        }
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+      }, []);
+
+      function submit() {
+        const r = Math.min(20, Math.max(1, Number(rows) || 0));
+        const c = Math.min(20, Math.max(1, Number(cols) || 0));
+        onInsert(r, c);
+      }
+
+      return h(
+        'div',
+        {
+          className: 'fn-modal-mask',
+          onMouseDown: (event) => {
+            if (event.target === event.currentTarget) onClose();
+          },
+        },
+        h(
+          'div',
+          { className: 'fn-modal', role: 'dialog', 'aria-modal': true },
+          h(
+            'div',
+            { className: 'fn-modal-head' },
+            h('span', null, tr('tableTitle')),
+            h('button', { className: 'fn-icon-btn', title: tr('close'), onClick: onClose }, h(CloseIcon, { size: 13 })),
+          ),
+          h(
+            'div',
+            { className: 'fn-field-row' },
+            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, tr('tableRows')),
+            h('input', {
+              className: 'fn-input',
+              type: 'number',
+              min: 1,
+              max: 20,
+              value: rows,
+              onChange: (event) => setRows(event.target.value),
+            }),
+            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, tr('tableCols')),
+            h('input', {
+              className: 'fn-input',
+              type: 'number',
+              min: 1,
+              max: 20,
+              value: cols,
+              onChange: (event) => setCols(event.target.value),
+            }),
+          ),
+          h(
+            'div',
+            { className: 'fn-field-row' },
+            h('button', { className: 'fn-btn', onClick: onClose }, tr('cancel')),
+            h('button', { className: 'fn-btn primary', onClick: submit }, tr('tableInsert')),
+          ),
+        ),
+      );
+    }
+
     function NoteEditor({ note, isNew, onSaved, onDeleted }) {
       const [title, setTitle] = useState(note ? note.title || '' : '');
       const [content, setContent] = useState(note ? note.content || '' : '');
@@ -1206,6 +1307,7 @@ window.__ModuleLoader__.load({
       const [savedAt, setSavedAt] = useState(0);
       const [convert, setConvert] = useState(null);
       const [selMenu, setSelMenu] = useState(null);
+      const [tableDlg, setTableDlg] = useState(null);
       const editorRef = useRef(null);
       const initialHtmlRef = useRef(note && note.contentHtml ? note.contentHtml : textToHtml(note ? note.content || '' : ''));
       const idRef = useRef(note ? note.id : null);
@@ -1277,6 +1379,90 @@ window.__ModuleLoader__.load({
         } catch {
           /* ignore */
         }
+        syncFromEditor();
+      }
+
+      function insertTable(rows, cols) {
+        const el = editorRef.current;
+        if (!el) return;
+        const r = Math.min(20, Math.max(1, Number(rows) || 3));
+        const c = Math.min(20, Math.max(1, Number(cols) || 3));
+        const table = document.createElement('table');
+        const head = document.createElement('thead');
+        const headRow = document.createElement('tr');
+        for (let i = 0; i < c; i += 1) headRow.appendChild(document.createElement('th'));
+        head.appendChild(headRow);
+        table.appendChild(head);
+        const body = document.createElement('tbody');
+        for (let j = 1; j < r; j += 1) {
+          const tr = document.createElement('tr');
+          for (let i = 0; i < c; i += 1) tr.appendChild(document.createElement('td'));
+          body.appendChild(tr);
+        }
+        table.appendChild(body);
+        try {
+          el.focus();
+        } catch {
+          /* ignore */
+        }
+        const selection = window.getSelection();
+        let range = null;
+        if (selection && selection.rangeCount > 0) {
+          const candidate = selection.getRangeAt(0);
+          if (el.contains(candidate.commonAncestorContainer)) range = candidate;
+        }
+        if (!range) {
+          range = document.createRange();
+          range.selectNodeContents(el);
+          range.collapse(false);
+        }
+        range.deleteContents();
+        range.insertNode(table);
+        const spacer = document.createElement('p');
+        spacer.appendChild(document.createElement('br'));
+        if (table.parentNode) table.parentNode.insertBefore(spacer, table.nextSibling);
+        const firstCell = table.querySelector('th,td');
+        if (firstCell && selection) {
+          const next = document.createRange();
+          next.selectNodeContents(firstCell);
+          next.collapse(true);
+          selection.removeAllRanges();
+          selection.addRange(next);
+        }
+        syncFromEditor();
+      }
+
+      function onEditorKeyDown(event) {
+        if (event.key !== 'Tab') return;
+        const el = editorRef.current;
+        if (!el) return;
+        const selection = window.getSelection();
+        if (!selection || selection.rangeCount === 0) return;
+        let cell = selection.getRangeAt(0).startContainer;
+        if (cell.nodeType === 3) cell = cell.parentNode;
+        while (cell && cell !== el && cell.tagName !== 'TD' && cell.tagName !== 'TH') cell = cell.parentNode;
+        if (!cell || cell === el) return;
+        const table = cell.closest('table');
+        if (!table) return;
+        event.preventDefault();
+        const cells = Array.from(table.querySelectorAll('td,th'));
+        const index = cells.indexOf(cell);
+        let next = cells[index + (event.shiftKey ? -1 : 1)];
+        if (!next) {
+          if (event.shiftKey) return;
+          const body = table.tBodies[0] || table;
+          const lastRow = body.rows[body.rows.length - 1];
+          const tr = document.createElement('tr');
+          const count = lastRow ? lastRow.cells.length : 1;
+          for (let i = 0; i < count; i += 1) tr.appendChild(document.createElement('td'));
+          body.appendChild(tr);
+          next = tr.cells[0];
+        }
+        const range = document.createRange();
+        range.selectNodeContents(next);
+        range.collapse(true);
+        selection.removeAllRanges();
+        selection.addRange(range);
         syncFromEditor();
       }
 
@@ -1480,6 +1666,8 @@ window.__ModuleLoader__.load({
             h('span', { className: 'fn-format-sep' }),
             formatBtn(tr('listBulletLabel'), tr('bulletList'), () => exec('insertUnorderedList')),
             formatBtn(tr('listOrderedLabel'), tr('orderedList'), () => exec('insertOrderedList')),
+            h('span', { className: 'fn-format-sep' }),
+            formatBtn(tr('tableLabel'), tr('tableTitle'), () => setTableDlg({ rows: 3, cols: 3 })),
           ),
           h(
             'div',
@@ -1494,6 +1682,7 @@ window.__ModuleLoader__.load({
               dangerouslySetInnerHTML: { __html: initialHtmlRef.current },
               onInput: syncFromEditor,
               onPaste: onEditorPaste,
+              onKeyDown: onEditorKeyDown,
               onContextMenu: onEditorContextMenu,
             }),
           ),
@@ -1560,6 +1749,16 @@ window.__ModuleLoader__.load({
             )
           : null,
         convert ? h(ConvertTodoDialog, { initial: convert, onClose: () => setConvert(null) }) : null,
+        tableDlg
+          ? h(TableDialog, {
+              initial: tableDlg,
+              onClose: () => setTableDlg(null),
+              onInsert: (rows, cols) => {
+                setTableDlg(null);
+                insertTable(rows, cols);
+              },
+            })
+          : null,
       );
     }
 
@@ -2666,6 +2865,8 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState(false);
       const [flash, setFlash] = useState('');
       const [toasts, setToasts] = useState([]);
+      const [chatConvert, setChatConvert] = useState(convertDialog.value);
+      useEffect(() => subscribeConvertDialog(setChatConvert), []);
       const snap = useStore();
       const openTodos = sortTodos((snap.todos || []).filter((item) => !item.done));
       const [pos, setPos] = useState(() => {
@@ -3022,12 +3223,39 @@ window.__ModuleLoader__.load({
             ),
           ),
         ),
+        chatConvert
+          ? h(ConvertTodoDialog, {
+              initial: chatConvert,
+              onClose: () => {
+                convertDialog.value = null;
+                setChatConvert(null);
+              },
+            })
+          : null,
       );
     }
 
     /* ------------------------------------------------------------ */
     /* plugin entry                                                  */
     /* ------------------------------------------------------------ */
+
+    const convertDialog = { listeners: new Set(), value: null };
+    function openConvertDialog(initial) {
+      convertDialog.value = initial;
+      convertDialog.listeners.forEach((fn) => {
+        try {
+          fn(initial);
+        } catch {
+          /* ignore */
+        }
+      });
+    }
+    function subscribeConvertDialog(fn) {
+      convertDialog.listeners.add(fn);
+      return () => {
+        convertDialog.listeners.delete(fn);
+      };
+    }
 
     function ChatSelectionAction({ readText, clearSelection, dismiss }) {
       useLocaleReload();
@@ -3067,6 +3295,40 @@ window.__ModuleLoader__.load({
         { type: 'button', className: 'fn-sel-action', title: tr('saveSelectionTitle'), onClick: save, disabled: busy },
         h(NotebookIcon, { size: 13 }),
         tr('saveToNotebook'),
+      );
+    }
+
+    function ChatSelectionTodoAction({ readText, clearSelection, dismiss }) {
+      useLocaleReload();
+
+      function convert() {
+        const text = readText ? readText() : '';
+        const content = String(text || '').trim();
+        if (!content) {
+          store.notify(tr('noSelectionText'));
+          return;
+        }
+        const lines = content.split('\n').map((item) => item.trim()).filter(Boolean);
+        const title = (lines[0] || content).slice(0, 120);
+        const note = lines.slice(1).join('\n').trim();
+        openConvertDialog({ title, note });
+        try {
+          if (clearSelection) clearSelection();
+        } catch {
+          /* ignore */
+        }
+        try {
+          if (dismiss) dismiss();
+        } catch {
+          /* ignore */
+        }
+      }
+
+      return h(
+        'button',
+        { type: 'button', className: 'fn-sel-action', title: tr('saveSelectionTodoTitle'), onClick: convert },
+        h(CheckIcon, { size: 13 }),
+        tr('saveAsTodo'),
       );
     }
 
@@ -3232,6 +3494,18 @@ window.__ModuleLoader__.load({
         );
       } catch (error) {
         console.error('[dsh-fm-notebook] selection action registration failed:', error);
+      }
+      try {
+        add(
+          ctx.slots.inject('conversation.chat.selection-actions', () =>
+            ctx.slots.register(
+              { name: 'conversation.chat.selection-actions', id: 'fm-notebook-save-todo', order: 11, label: () => tr('saveAsTodo'), locale: LOCALE_NS },
+              ChatSelectionTodoAction,
+            ),
+          ),
+        );
+      } catch (error) {
+        console.error('[dsh-fm-notebook] selection todo action registration failed:', error);
       }
       try {
         add(

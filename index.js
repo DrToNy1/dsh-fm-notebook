@@ -73,7 +73,10 @@ function asTime(value) {
   return null;
 }
 
-const ALLOWED_TAGS = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL', 'BR', 'DIV', 'P', 'SPAN', 'UL', 'OL', 'LI']);
+const ALLOWED_TAGS = new Set([
+  'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL', 'BR', 'DIV', 'P', 'SPAN', 'UL', 'OL', 'LI',
+  'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD',
+]);
 const ALLOWED_STYLES = new Set(['font-size', 'font-weight', 'font-style', 'text-decoration']);
 
 function sanitizeStyle(style) {
@@ -116,7 +119,16 @@ function sanitizeHtml(input) {
     if (name === 'BR') return '<br>';
     const styleMatch = /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs || '');
     const style = styleMatch ? sanitizeStyle(styleMatch[1] ?? styleMatch[2]) : '';
-    return style ? `<${name.toLowerCase()} style="${style}">` : `<${name.toLowerCase()}>`;
+    let extra = '';
+    if (name === 'TH' || name === 'TD') {
+      for (const attr of ['colspan', 'rowspan']) {
+        const attrMatch = new RegExp(`\\b${attr}\\s*=\\s*(?:"(\\d{1,3})"|'(\\d{1,3})')`, 'i').exec(attrs || '');
+        if (!attrMatch) continue;
+        const count = Number(attrMatch[1] ?? attrMatch[2]);
+        if (count >= 1 && count <= 50) extra += ` ${attr}="${count}"`;
+      }
+    }
+    return style ? `<${name.toLowerCase()}${extra} style="${style}">` : `<${name.toLowerCase()}${extra}>`;
   });
   return html.trim();
 }
