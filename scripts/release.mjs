@@ -66,6 +66,8 @@ function releaseBody() {
     '',
     '反馈：发邮件到 fy.meng@hotmail.com，或到 GitHub Issues / Discussions 提意见。',
     '',
+    `进度 / 交接文档：[PROGRESS.md](https://github.com/${repoSlug}/blob/main/PROGRESS.md)（也作为本 Release 的附件）`,
+    '',
     '## English',
     '',
     'Personal notebook and to-do list in the DSH sidebar: rich-text notes, todos with due dates / reminders / priorities / tags, floating quick capture, trash (7-day restore), backup export/import, enhanced search, todo grouping, and save-from-chat. Data stays on this machine.',
@@ -73,6 +75,8 @@ function releaseBody() {
     'Install: `dsh plugin --profile web add dsh-fm-notebook` (or search `dsh-fm-notebook` in the DSH plugin marketplace; a `.tgz` is attached to this release).',
     '',
     'Feedback: email fy.meng@hotmail.com, or open an issue / discussion on GitHub: https://github.com/DrToNy1/dsh-fm-notebook/issues',
+    '',
+    `Progress / handover doc: [PROGRESS.md](https://github.com/${repoSlug}/blob/main/PROGRESS.md) (also attached to this release)`,
     '',
     `Version: ${version}`,
   ].join('\n');
@@ -129,6 +133,20 @@ const token = githubToken();
 // ---------- 4) 改 package.json 版本号 ----------
 writeFileSync(pkgPath, `${JSON.stringify({ ...pkg, version }, null, 2)}\n`, 'utf8');
 log(`✓ package.json 版本号改为 ${version}`);
+
+// ---------- 4b) 在 PROGRESS.md 追加发布记录（随提交 / npm 包 / Release 附件一起走） ----------
+const progressPath = join(root, 'PROGRESS.md');
+if (existsSync(progressPath)) {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const note = `- **${stamp}**：发布 ${tag}（npm \`${name}@${version}\`，GitHub Release）。`;
+  const progress = readFileSync(progressPath, 'utf8');
+  if (!progress.includes(note)) {
+    writeFileSync(progressPath, `${progress.replace(/\s*$/, '')}\n\n${note}\n`, 'utf8');
+    log('✓ PROGRESS.md 已追加发布记录');
+  }
+}
 
 // ---------- 5) git 提交 / 打 tag / 推送 ----------
 function git(args, useAuth = false) {
@@ -204,6 +222,17 @@ if (!skipGithub) {
         else console.warn(`⚠ 上传安装包失败（${up.status}）`);
       } else {
         console.warn('⚠ npm pack 失败，Release 已创建但没有附安装包');
+      }
+      const progressFile = join(root, 'PROGRESS.md');
+      if (existsSync(progressFile)) {
+        const progressUploadUrl = `${data.upload_url.replace(/\{.*\}$/, '')}?name=${encodeURIComponent('PROGRESS.md')}`;
+        const progressUp = await fetch(progressUploadUrl, {
+          method: 'POST',
+          headers: { ...headers, 'content-type': 'text/markdown' },
+          body: readFileSync(progressFile),
+        });
+        if (progressUp.ok) log(`✓ 进度文档已上传：${(await progressUp.json()).browser_download_url}`);
+        else console.warn(`⚠ 上传进度文档失败（${progressUp.status}）`);
       }
       rmSync(tmp, { recursive: true, force: true });
     }
