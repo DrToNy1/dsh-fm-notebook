@@ -126,6 +126,57 @@ assert(
 );
 assert(!tableNote.contentHtml.includes('script') && !tableNote.contentHtml.includes('onclick'), 'table cell unsafe markup stripped');
 
+// Markdown-generated rich text: headings, code, quotes, hr, links, text-align preserved.
+const mdRes = await call('POST', '/api/fm-notebook/notes', {
+  content: '# 标题\n\n> 引用\n\n```js\nx\n```',
+  contentHtml:
+    '<h1>标题</h1><blockquote><p>引用</p></blockquote><pre><code>x</code></pre><hr><p><a href="https://example.com" target="_blank">链接</a> <code>c</code></p><table><tr><td style="text-align:center">中</td></tr></table>',
+});
+const mdNote = JSON.parse(mdRes.body).note;
+assert(
+  mdRes.status === 200 &&
+    mdNote.contentHtml.includes('<h1>标题</h1>') &&
+    mdNote.contentHtml.includes('<blockquote>') &&
+    mdNote.contentHtml.includes('<pre><code>x</code></pre>') &&
+    mdNote.contentHtml.includes('<hr>') &&
+    mdNote.contentHtml.includes('href="https://example.com"') &&
+    mdNote.contentHtml.includes('text-align:center'),
+  'contentHtml keeps markdown-level markup',
+);
+
+// Style controls: text color, background highlight, whitelisted font-family, line-height.
+const styleRes = await call('POST', '/api/fm-notebook/notes', {
+  content: '样式',
+  contentHtml:
+    '<p><span style="color:#d1242f">红</span> <span style="background-color: rgba(255, 208, 0, 0.38)">亮</span> <span style="font-family: &quot;PingFang SC&quot;, sans-serif; line-height: 1.75">字</span> <span style="font-family: Arial; color: expression(1); line-height: 9">坏</span></p>',
+});
+const styleNote = JSON.parse(styleRes.body).note;
+assert(
+  styleRes.status === 200 &&
+    styleNote.contentHtml.includes('color:#d1242f') &&
+    styleNote.contentHtml.includes('background-color:rgba(255, 208, 0, 0.38)') &&
+    styleNote.contentHtml.includes("font-family:'pingfang sc',sans-serif") &&
+    styleNote.contentHtml.includes('line-height:1.75'),
+  'contentHtml keeps allowed color, highlight, font-family, line-height',
+);
+assert(
+  !styleNote.contentHtml.includes('Arial') &&
+    !styleNote.contentHtml.includes('expression') &&
+    !styleNote.contentHtml.includes('line-height:9'),
+  'contentHtml strips unsafe style values',
+);
+const badLinkRes = await call('POST', '/api/fm-notebook/notes', {
+  content: '链接',
+  contentHtml: '<a href="javascript:alert(1)">x</a><a href="https://ok.example" onclick="evil()">y</a>',
+});
+const badLink = JSON.parse(badLinkRes.body).note;
+assert(
+  !badLink.contentHtml.includes('javascript:') &&
+    !badLink.contentHtml.includes('onclick') &&
+    badLink.contentHtml.includes('href="https://ok.example"'),
+  'unsafe link href stripped',
+);
+
 // Trash: soft delete, list, restore, empty.
 const trashRes = await call('GET', '/api/fm-notebook/trash');
 const trash = JSON.parse(trashRes.body);

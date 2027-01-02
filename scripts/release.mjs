@@ -120,8 +120,14 @@ if (dryRun) {
 function githubToken() {
   if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN;
   if (process.env.GH_TOKEN) return process.env.GH_TOKEN;
+  const home = process.env.DSH_HOME || join(process.env.USERPROFILE || process.env.HOME || '', '.dsh');
   try {
-    const home = process.env.DSH_HOME || join(process.env.USERPROFILE || process.env.HOME || '', '.dsh');
+    const raw = readFileSync(join(home, 'fm-notebook', 'github.token'), 'utf8').trim();
+    if (raw) return raw;
+  } catch {
+    /* 没有本地 token 文件就继续找别的来源 */
+  }
+  try {
     const cfg = JSON.parse(readFileSync(join(home, 'storages', 'mcp_connector.json'), 'utf8'));
     return cfg?.tables?.connections?.['github-github']?.auth?.bearerToken || '';
   } catch {
@@ -129,6 +135,18 @@ function githubToken() {
   }
 }
 const token = githubToken();
+
+// origin 是 SSH 地址时走 SSH 密钥推送；是 HTTPS 地址时才用令牌拼认证头。
+function isSshRemote() {
+  try {
+    const r = spawnSync('git', ['remote', 'get-url', 'origin'], { cwd: root, encoding: 'utf8' });
+    const url = (r.stdout || '').trim();
+    return /^(git@|ssh:\/\/|git:\/\/)/.test(url);
+  } catch {
+    return false;
+  }
+}
+const useSsh = isSshRemote();
 
 // ---------- 4) 改 package.json 版本号 ----------
 writeFileSync(pkgPath, `${JSON.stringify({ ...pkg, version }, null, 2)}\n`, 'utf8');
@@ -150,7 +168,7 @@ if (existsSync(progressPath)) {
 
 // ---------- 5) git 提交 / 打 tag / 推送 ----------
 function git(args, useAuth = false) {
-  const full = useAuth && token
+  const full = useAuth && token && !useSsh
     ? ['-c', `http.extraheader=AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`, '-c', 'credential.helper=', ...args]
     : args;
   const r = spawnSync('git', full, { cwd: root, stdio: 'inherit', env: process.env });

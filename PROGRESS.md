@@ -1,7 +1,7 @@
 # dsh-fm-notebook 进度与交接文档
 
-> 更新时间：2026-12-31 22:42（Asia/Shanghai）
-> 当前状态：已发布 v1.2.1（编辑区滚动 bug 修复 + 字号连续调节）。
+> 更新时间：2027-01-02 21:20（Asia/Shanghai）
+> 当前状态：最新发布 v1.2.1；本地未发版改动：轻量 Markdown 渲染、粘贴保留格式、文字颜色/背景高亮/字体/行距。
 
 ## 目标
 
@@ -221,3 +221,22 @@
 - **2026-12-31 22:42**：用户要求改完一起发 → `node scripts/release.mjs 1.2.1`：语法检查 + 冒烟测试 31 项通过，本地 commit `50c9d14`「v1.2.1」与 tag `v1.2.1` 创建；push 时 GitHub 首次超时失败，稍后重试成功（main + tag 已推送）。补跑 npm publish（pnpm，`dsh-fm-notebook@1.2.1` 发布成功）和 GitHub Release（https://github.com/DrToNy1/dsh-fm-notebook/releases/tag/v1.2.1 ，附 `dsh-fm-notebook-1.2.1.tgz`）。
 
 - **2027-01-01 21:50**：按用户要求把本文件纳入发布内容（换电脑维护时能拿到）。本文件已脱敏：本机路径改为 `<项目目录>` / `$DSH_HOME` / `<DSH 安装目录>` 等通用写法，移除 npm 令牌与 GitHub 令牌的存放位置描述（无令牌值）；从 `.gitignore` 移出并提交进仓库；`package.json` 的 `files` 加入 `PROGRESS.md`；`scripts/release.mjs` 每次发布自动在文末追加一条发布记录、创建 Release 时把 `PROGRESS.md` 作为附件上传并在正文加「进度 / 交接文档」链接。已给已发布的 v1.2.1 Release 补上附件和链接。
+
+- **2027-01-02 20:46**：轻量版 Markdown 渲染（用户确认方案后实施）：
+  - `client.js`：新增 `mdInline`、`mdSplitTableRow`、`mdIsTableStart`、`mdIsListLine`、`mdIsBlockStart`、`mdRenderList`、`markdownToHtml`、`looksLikeMarkdown`、`contentToHtml`、`markdownToPlain`；`NoteEditor` 的 `initialHtmlRef` 改为 `contentToHtml(note.content)`（只有 `contentHtml` 为空且内容像 Markdown 时才渲染，否则回退 `textToHtml`）；`htmlToMarkdown` 增加 `H1–H6/CODE/PRE/BLOCKQUOTE/A/HR` 导出；编辑器加 `onEditorClick` 让链接在新窗口打开；`snippetFor` 用 `markdownToPlain` 去掉列表预览里的 Markdown 符号；新增标题/段落/代码/引用/链接/分隔线 CSS。
+  - `index.js`：`ALLOWED_TAGS` 增加 `H1–H6/CODE/PRE/BLOCKQUOTE/A/HR`；`ALLOWED_STYLES` 增加 `text-align`（left/center/right）；`sanitizeHtml` 对 `A` 只保留 http/https/mailto 链接并加 `target="_blank" rel="noopener noreferrer"`，无效 href 降级为 `<a>`。
+  - 测试：`node --check index.js/client.js` 通过；`.verify/smoke-host.mjs` 新增 2 项（Markdown 标签保留、非法链接 href 清洗），33 项通过（SMOKE TEST PASSED）；另用临时 node 测试校验渲染输出（标题/表格对齐/嵌套列表/代码块/引用/链接/XSS 转义/图片按原样显示）。
+  - 已同步到 `$DSH_HOME/profiles/desktop/node_modules/dsh-fm-notebook/`；`index.js` 改动需完全退出重开 DSH 才生效，`client.js` 重载页面即生效。未发版。
+
+- **2027-01-02 20:52**：粘贴保留格式（用户要求）。
+  - `client.js`：新增 `PASTE_ALLOWED_TAGS`、`PASTE_DROP_TAGS`、`sanitizePastedHtml(html)`（DOMParser 解析 → 白名单标签 → 丢弃 script/style/iframe/svg/form 等 → 未知标签解包保留文字 → `img` 降级为 alt 文本 → `pre` 整体转义 → 表格保留 `colspan/rowspan` → 链接仅 http/https/mailto 并加 `target/rel` → 行内样式白名单 `font-size`(pt→px 换算并限制 10–40px)、`font-weight`(bold/600–900→bold)、`font-style`(italic/oblique→italic)、`text-decoration`(underline/line-through)、`text-align`(left/center/right)）；`onEditorPaste` 改为优先读剪贴板 `text/html` 清洗后 `insertHTML`，无 HTML 或失败时回退 `text/plain` + `insertText`。
+  - 校验：`node --check client.js` 通过；用无头 Edge 跑 12 项粘贴清洗用例（Word 粗体/红色/12pt→16px、mso 垃圾、表格 colspan、合法/非法链接、img alt、斜体/下划线/删除线、列表、标题字号、纯文本、嵌套未知标签、字号超限）全部通过（PASTE TEST PASSED）。`index.js` 未改，无需重启；`client.js` 刷新页面即生效。
+  - 已同步到 `$DSH_HOME/profiles/desktop/node_modules/dsh-fm-notebook/`。未发版。
+
+- **2027-01-02 21:20**：文字颜色 / 背景高亮 / 字体 / 行距（用户要求，先不发布）。
+  - `index.js`：`ALLOWED_STYLES` 增加 `color`、`background-color`、`font-family`、`line-height`；新增 `ALLOWED_FONTS`（系统字体白名单）与 `normalizeColor`（#hex 3/6/8 位或 rgb/rgba 0–255）、`normalizeFontFamily`（最多 6 个、必须在白名单、含空格用单引号包裹）；`sanitizeStyle` 解码 `&quot;`/`&#39;`/`&amp;` 后校验，`line-height` 仅允许 1–3 数字或 12–80px。
+  - `client.js`：新增 `TEXT_COLOR_SWATCHES`、`HIGHLIGHT_SWATCHES`、`FONT_PRESETS`（系统默认/苹方雅黑/宋体/楷体/等宽）、`LINE_HEIGHT_PRESETS`（1/1.25/1.5/1.75/2/2.5）；`NoteEditor` 增加 `stylePanel`、`styleBarRef`；新增 `styledRange`、`toggleStylePanel`、`applySpanStyle`（`styleWithCSS` + `foreColor`/`hiliteColor`/`fontName`，`font` 标签转 `span`，重置时移除对应内联样式并在 style 为空时解包）、`applyLineHeight`（作用于选区所在块级元素，无块时整体包进 `div`）；`exec` 前重置 `styleWithCSS=false`；工具栏加 A（文字颜色）、▮（背景高亮）、字体、行距四个弹出面板；`onEditorPaste`/`pasteStyle` 保留合法 `color`/`background-color`；i18n 新增对应中英文键；CSS 新增 `.fn-style-panel/.fn-swatch-grid/.fn-swatch/.fn-style-list/.fn-style-item`。
+  - 验证：`node --check index.js/client.js` 通过；`.verify/smoke-host.mjs` 新增颜色/高亮/字体/行距保留与非法值清洗 2 项，共 35 项通过（SMOKE TEST PASSED）；无头 Edge 验证 `execCommand` 输出为 `<span style="color: rgb(...)">`、`background-color: rgba(...)`、`font-family: &quot;PingFang SC&quot;...`（与 host 校验兼容），粘贴清洗 10 项用例通过。
+  - 已同步到 `$DSH_HOME/profiles/desktop/node_modules/dsh-fm-notebook/`。`index.js` 改动需完全退出重开 DSH 才生效，`client.js` 刷新页面即生效。未发版。
+
+- **2027-01-02 21:23**：发布 v1.3.0（npm `dsh-fm-notebook@1.3.0`，GitHub Release）。

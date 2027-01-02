@@ -12,7 +12,7 @@ A personal notebook and to-do list inside DeepSeek Harness (DSH): open the 记�
 ## 功能
 
 - **左侧边栏底部「记事本」入口** → 打开独立页面，分「记事」「待办」两个页签
-  - **记事**：富文本（加粗/斜体/下划线/字号/列表）、标题、正文、标签、置顶、搜索、导出 Markdown；右键菜单（置顶/复制/导出/删除）；可一键「转为待办」，也可选中文字右键「转为待办」
+  - **记事**：富文本（加粗/斜体/下划线/字号/文字颜色/背景高亮/字体/行距/列表）、标题、正文、标签、置顶、搜索、导出 Markdown；右键菜单（置顶/复制/导出/删除）；可一键「转为待办」，也可选中文字右键「转为待办」；**轻量 Markdown 渲染**：没有富文本 HTML 的记事（例如助手写入的 Markdown）在打开时自动渲染标题、粗体/斜体/删除线、行内代码、代码块、引用、列表（含嵌套）、表格（含对齐）、分隔线和链接，已有富文本记事不受影响；**粘贴保留格式**：从 Word/网页/其他文档粘贴时读取剪贴板 HTML 并按白名单清洗后插入，标题、粗体/斜体/下划线/删除线、列表、表格（含合并单元格）、引用、链接、代码、字号（10–40px）、对齐、文字颜色和背景色会保留，字体/图片等会被清洗掉
   - **待办**：标题、说明、截止日期、优先级（低/普通/高）、标签、提醒时间、稍后提醒（10 分钟/1 小时/明天）；勾选完成变灰 + 删除线；按「逾期/今天/未来/无日期/已完成」分组；可显示已完成
   - **无感保存**：修改后自动保存，`Ctrl+S` 立即保存
   - **搜索**：`Ctrl+K` 聚焦搜索框，标题/内容/标签都能搜，命中高亮；标签筛选
@@ -122,7 +122,7 @@ A personal notebook and to-do list inside DeepSeek Harness (DSH). Open the **记
 ### Features
 
 - **Sidebar panel**: Notes and Todos tabs
-  - Notes: rich text (bold / italic / underline / font size / lists), title, tags, pin, search, export to Markdown, right-click menu, convert a note (or a selected sentence) to a todo
+  - Notes: rich text (bold / italic / underline / font size / text color / background highlight / font family / line height / lists), title, tags, pin, search, export to Markdown, right-click menu, convert a note (or a selected sentence) to a todo; **lightweight Markdown rendering**: notes without rich-text HTML (e.g. Markdown written by the assistant) render headings, bold/italic/strikethrough, inline code, code blocks, quotes, lists (nested), tables (with alignment), horizontal rules and links on open; existing rich-text notes are unaffected; **format-preserving paste**: pasting from Word/web/other documents reads the clipboard HTML, sanitizes it against the whitelist and inserts it, keeping headings, bold/italic/underline/strikethrough, lists, tables (with merged cells), quotes, links, code, font size (10–40px), alignment, text color and background color; fonts/images are dropped
   - Todos: title, note, due date, priority (low / normal / high), tags, reminder time, snooze (10 min / 1 hour / tomorrow); grouped by Overdue / Today / Future / No date / Done; show-done toggle
   - Autosave (800 ms debounce) with `Ctrl+S` to save immediately
   - `Ctrl+K` focuses search; search covers title, content, tags with highlights

@@ -71,6 +71,18 @@ window.__ModuleLoader__.load({
         fontSize: '字号',
         sizeReset: '默认字号',
         sizeValue: '{size}px',
+        textColor: '文字颜色',
+        highlight: '背景高亮',
+        fontFamily: '字体',
+        lineHeight: '行距',
+        styleDefault: '默认',
+        selectTextForStyle: '先选中要设置格式的文字',
+        fontDefault: '系统默认',
+        fontSans: '苹方 / 雅黑',
+        fontSerif: '宋体',
+        fontKai: '楷体',
+        fontMono: '等宽',
+        lineBtn: '行距',
         bold: '加粗',
         italic: '斜体',
         underline: '下划线',
@@ -253,6 +265,18 @@ window.__ModuleLoader__.load({
         fontSize: 'Font size',
         sizeReset: 'Default size',
         sizeValue: '{size}px',
+        textColor: 'Text color',
+        highlight: 'Highlight',
+        fontFamily: 'Font',
+        lineHeight: 'Line spacing',
+        styleDefault: 'Default',
+        selectTextForStyle: 'Select the text you want to format first',
+        fontDefault: 'System default',
+        fontSans: 'Sans (PingFang / YaHei)',
+        fontSerif: 'Serif (Songti)',
+        fontKai: 'Kaiti',
+        fontMono: 'Monospace',
+        lineBtn: 'Spacing',
         bold: 'Bold',
         italic: 'Italic',
         underline: 'Underline',
@@ -573,6 +597,341 @@ window.__ModuleLoader__.load({
       return escapeHtml(text).replace(/\n/g, '<br>');
     }
 
+    function mdInline(raw) {
+      const tokens = [];
+      const stash = (html) => {
+        tokens.push(html);
+        return `\u0000${tokens.length - 1}\u0000`;
+      };
+      let s = String(raw == null ? '' : raw);
+      s = s.replace(/`([^`\n]+)`/g, (m, code) => stash(`<code>${escapeHtml(code)}</code>`));
+      s = s.replace(/!\[([^\]\n]*)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/gi, (m) => stash(escapeHtml(m)));
+      s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/gi, (m, label, url) =>
+        stash(`<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`),
+      );
+      s = escapeHtml(s);
+      s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+      s = s.replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
+      s = s.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
+      s = s.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+      s = s.replace(/(^|[^_\w])_([^_\n]+)_(?!\w)/g, '$1<em>$2</em>');
+      s = s.replace(/\u0000(\d+)\u0000/g, (m, idx) => tokens[Number(idx)] || '');
+      return s;
+    }
+
+    function mdSplitTableRow(line) {
+      let s = String(line || '').trim();
+      if (s.startsWith('|')) s = s.slice(1);
+      if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
+      const cells = [];
+      let cur = '';
+      let inCode = false;
+      for (let k = 0; k < s.length; k++) {
+        const ch = s[k];
+        if (ch === '\\' && s[k + 1] === '|') {
+          cur += '|';
+          k++;
+          continue;
+        }
+        if (ch === '`') inCode = !inCode;
+        if (ch === '|' && !inCode) {
+          cells.push(cur);
+          cur = '';
+          continue;
+        }
+        cur += ch;
+      }
+      cells.push(cur);
+      return cells.map((c) => c.trim());
+    }
+
+    function mdIsTableStart(lines, i) {
+      if (i + 1 >= lines.length) return false;
+      const head = lines[i];
+      const sep = lines[i + 1];
+      if (!head.includes('|')) return false;
+      return /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(sep);
+    }
+
+    function mdIsListLine(line) {
+      return /^(\s*)([-*+]|\d+[.)])\s+/.test(line);
+    }
+
+    function mdIsBlockStart(lines, idx) {
+      const l = lines[idx];
+      return (
+        /^\s{0,3}(#{1,6}\s|>|```|~~~)/.test(l) ||
+        /^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(l) ||
+        mdIsListLine(l) ||
+        mdIsTableStart(lines, idx)
+      );
+    }
+
+    function mdRenderList(items, startIdx, indent) {
+      const ordered = items[startIdx].ordered;
+      let html = ordered ? '<ol>' : '<ul>';
+      let idx = startIdx;
+      while (idx < items.length && items[idx].indent >= indent) {
+        if (items[idx].indent > indent) break;
+        const item = items[idx];
+        let body = mdInline(item.text);
+        idx++;
+        if (idx < items.length && items[idx].indent > indent) {
+          const child = mdRenderList(items, idx, items[idx].indent);
+          body += child.html;
+          idx = child.idx;
+        }
+        html += `<li>${body}</li>`;
+      }
+      html += ordered ? '</ol>' : '</ul>';
+      return { html, idx };
+    }
+
+    function markdownToHtml(source) {
+      const text = String(source == null ? '' : source).replace(/\r\n?/g, '\n');
+      if (!text.trim()) return '';
+      const lines = text.split('\n');
+      const out = [];
+      const isBlank = (l) => /^\s*$/.test(l);
+      let i = 0;
+      while (i < lines.length) {
+        const line = lines[i];
+        if (isBlank(line)) {
+          i++;
+          continue;
+        }
+        const fence = /^\s{0,3}(```+|~~~+)\s*[\w+-]*\s*$/.exec(line);
+        if (fence) {
+          const marker = fence[1][0];
+          const fenceLen = fence[1].length;
+          const code = [];
+          i++;
+          while (i < lines.length) {
+            const close = /^\s{0,3}(`{3,}|~{3,})\s*$/.exec(lines[i]);
+            if (close && close[1][0] === marker && close[1].length >= fenceLen) {
+              i++;
+              break;
+            }
+            code.push(lines[i]);
+            i++;
+          }
+          out.push(`<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`);
+          continue;
+        }
+        const heading = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+        if (heading) {
+          const level = heading[1].length;
+          out.push(`<h${level}>${mdInline(heading[2])}</h${level}>`);
+          i++;
+          continue;
+        }
+        if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) {
+          out.push('<hr>');
+          i++;
+          continue;
+        }
+        if (/^\s{0,3}>\s?/.test(line)) {
+          const quote = [];
+          while (i < lines.length && /^\s{0,3}>\s?/.test(lines[i])) {
+            quote.push(lines[i].replace(/^\s{0,3}>\s?/, ''));
+            i++;
+          }
+          out.push(`<blockquote>${markdownToHtml(quote.join('\n'))}</blockquote>`);
+          continue;
+        }
+        if (mdIsTableStart(lines, i)) {
+          const header = mdSplitTableRow(lines[i]);
+          const aligns = mdSplitTableRow(lines[i + 1]).map((c) => {
+            if (/^:?-+:?$/.test(c) && c.startsWith(':') && c.endsWith(':')) return 'center';
+            if (c.endsWith(':')) return 'right';
+            if (c.startsWith(':')) return 'left';
+            return '';
+          });
+          const rows = [];
+          let j = i + 2;
+          while (j < lines.length && !isBlank(lines[j]) && lines[j].includes('|')) {
+            rows.push(mdSplitTableRow(lines[j]));
+            j++;
+          }
+          const cell = (value, k, tagName) => {
+            const align = aligns[k] || '';
+            const style = align ? ` style="text-align:${align}"` : '';
+            return `<${tagName}${style}>${mdInline(value)}</${tagName}>`;
+          };
+          let table = `<table><thead><tr>${header.map((c, k) => cell(c, k, 'th')).join('')}</tr></thead>`;
+          if (rows.length) {
+            table += `<tbody>${rows
+              .map((r) => `<tr>${Array.from({ length: header.length }, (_, k) => cell(r[k] == null ? '' : r[k], k, 'td')).join('')}</tr>`)
+              .join('')}</tbody>`;
+          }
+          table += '</table>';
+          out.push(table);
+          i = j;
+          continue;
+        }
+        if (mdIsListLine(line)) {
+          const items = [];
+          let j = i;
+          while (j < lines.length) {
+            const m = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(lines[j]);
+            if (!m) break;
+            items.push({ indent: m[1].replace(/\t/g, '    ').length, ordered: /\d/.test(m[2]), text: m[3] });
+            j++;
+          }
+          const rendered = mdRenderList(items, 0, items[0].indent);
+          out.push(rendered.html);
+          i = j;
+          continue;
+        }
+        const para = [];
+        while (i < lines.length && !isBlank(lines[i]) && (para.length === 0 || !mdIsBlockStart(lines, i))) {
+          para.push(lines[i]);
+          i++;
+        }
+        out.push(`<p>${para.map((l) => mdInline(l)).join('<br>')}</p>`);
+      }
+      return out.join('\n');
+    }
+
+    function looksLikeMarkdown(text) {
+      const s = String(text == null ? '' : text);
+      if (!s.trim()) return false;
+      if (/(?:^|\n)\s{0,3}(?:#{1,6}\s|>\s?|[-*+]\s|\d+[.)]\s|```|~~~)/.test(s)) return true;
+      if (/(?:^|\n)\s{0,3}([-*_])(?:\s*\1){2,}\s*(?:\n|$)/.test(s)) return true;
+      if (/\*\*[^\n]+\*\*|__[^\n]+__|~~[^\n]+~~|`[^`\n]+`/.test(s)) return true;
+      if (/\[[^\]\n]+\]\((https?:\/\/|mailto:)[^)\s]+\)/i.test(s)) return true;
+      if (/(^|\n)[^\n]*\|[^\n]*\n\s*\|?\s*:?-{2,}:?\s*\|/.test(s)) return true;
+      return false;
+    }
+
+    function contentToHtml(content) {
+      const text = String(content == null ? '' : content);
+      return looksLikeMarkdown(text) ? markdownToHtml(text) : textToHtml(text);
+    }
+
+    function markdownToPlain(text) {
+      return String(text == null ? '' : text)
+        .replace(/```[\s\S]*?```/g, ' ')
+        .replace(/`([^`\n]+)`/g, '$1')
+        .replace(/!\[([^\]\n]*)\]\([^)]*\)/g, '$1')
+        .replace(/\[([^\]\n]+)\]\([^)]*\)/g, '$1')
+        .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+        .replace(/^\s{0,3}>\s?/gm, '')
+        .replace(/^\s{0,3}([-*+]|\d+[.)])\s+/gm, '')
+        .replace(/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/gm, ' ')
+        .replace(/\|/g, ' ')
+        .replace(/(\*\*|__|~~)/g, '')
+        .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1$2')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    const PASTE_ALLOWED_TAGS = new Set([
+      'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL', 'BR', 'DIV', 'P', 'SPAN', 'UL', 'OL', 'LI',
+      'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'CODE', 'PRE',
+      'BLOCKQUOTE', 'A', 'HR',
+    ]);
+    const PASTE_DROP_TAGS = new Set([
+      'SCRIPT', 'STYLE', 'NOSCRIPT', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'MATH', 'TEMPLATE', 'LINK', 'META',
+      'TITLE', 'HEAD', 'FORM', 'INPUT', 'BUTTON', 'SELECT', 'TEXTAREA', 'VIDEO', 'AUDIO', 'CANVAS',
+    ]);
+
+    function sanitizePastedHtml(html) {
+      if (!html) return '';
+      let doc = null;
+      try {
+        doc = new DOMParser().parseFromString(String(html), 'text/html');
+      } catch {
+        return '';
+      }
+      if (!doc || !doc.body) return '';
+      const escapeAttr = (value) =>
+        String(value == null ? '' : value)
+          .replace(/&/g, '&amp;')
+          .replace(/"/g, '&quot;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+
+      function safeColor(value) {
+        const v = String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        if (/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(v)) return v;
+        const match = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*(0|1|0?\.\d+)\s*)?\)$/.exec(v);
+        if (match && [match[1], match[2], match[3]].every((n) => Number(n) <= 255)) return v;
+        return '';
+      }
+
+      function pasteStyle(styleText) {
+        const parts = [];
+        const sizeMatch = /font-size\s*:\s*([\d.]+)\s*(px|pt)/i.exec(styleText);
+        if (sizeMatch) {
+          const raw = Number.parseFloat(sizeMatch[1]);
+          const px = Math.round(sizeMatch[2].toLowerCase() === 'pt' ? (raw * 4) / 3 : raw);
+          if (Number.isFinite(px) && px >= 10 && px <= 40) parts.push(`font-size:${px}px`);
+        }
+        if (/font-weight\s*:\s*(bold|bolder|[6-9]00)\b/i.test(styleText)) parts.push('font-weight:bold');
+        if (/font-style\s*:\s*(italic|oblique)\b/i.test(styleText)) parts.push('font-style:italic');
+        const decoration = /text-decoration(?:-line)?\s*:\s*([^;]+)/i.exec(styleText);
+        if (decoration) {
+          const value = decoration[1].toLowerCase();
+          if (value.includes('line-through')) parts.push('text-decoration:line-through');
+          else if (value.includes('underline')) parts.push('text-decoration:underline');
+        }
+        const align = /text-align\s*:\s*(left|center|right)\b/i.exec(styleText);
+        if (align) parts.push(`text-align:${align[1].toLowerCase()}`);
+        const colorMatch = /(?:^|;)\s*color\s*:\s*([^;]+)/i.exec(styleText);
+        if (colorMatch) {
+          const color = safeColor(colorMatch[1]);
+          if (color) parts.push(`color:${color}`);
+        }
+        const bgMatch = /(?:^|;)\s*background-color\s*:\s*([^;]+)/i.exec(styleText);
+        if (bgMatch) {
+          const bg = safeColor(bgMatch[1]);
+          if (bg) parts.push(`background-color:${bg}`);
+        }
+        return parts.join(';');
+      }
+
+      function cleanNode(node) {
+        if (!node) return '';
+        if (node.nodeType === 3) return escapeHtml(node.nodeValue || '');
+        if (node.nodeType !== 1) return '';
+        const tag = String(node.tagName || '').toUpperCase();
+        if (PASTE_DROP_TAGS.has(tag)) return '';
+        if (tag === 'BR') return '<br>';
+        if (tag === 'HR') return '<hr>';
+        if (tag === 'IMG') {
+          const alt = node.getAttribute('alt') || '';
+          return alt ? escapeHtml(alt) : '';
+        }
+        if (tag === 'PRE') return `<pre><code>${escapeHtml(node.textContent || '')}</code></pre>`;
+        const children = Array.from(node.childNodes).map(cleanNode).join('');
+        if (!PASTE_ALLOWED_TAGS.has(tag)) return children;
+        if (tag === 'TABLE') return `<table>${children}</table>`;
+        if (tag === 'THEAD' || tag === 'TBODY' || tag === 'TR') return `<${tag.toLowerCase()}>${children}</${tag.toLowerCase()}>`;
+        if (tag === 'TH' || tag === 'TD') {
+          let extra = '';
+          for (const attr of ['colspan', 'rowspan']) {
+            const count = Number.parseInt(node.getAttribute(attr) || '', 10);
+            if (Number.isFinite(count) && count >= 1 && count <= 50) extra += ` ${attr}="${count}"`;
+          }
+          const style = pasteStyle(node.getAttribute('style') || '');
+          const styleAttr = style ? ` style="${style}"` : '';
+          return `<${tag.toLowerCase()}${extra}${styleAttr}>${children}</${tag.toLowerCase()}>`;
+        }
+        if (tag === 'A') {
+          const href = (node.getAttribute('href') || '').trim();
+          if (!/^(https?:\/\/|mailto:)/i.test(href)) return children;
+          return `<a href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer">${children}</a>`;
+        }
+        const style = pasteStyle(node.getAttribute('style') || '');
+        if (tag === 'SPAN' && !style) return children;
+        const styleAttr = style ? ` style="${style}"` : '';
+        return `<${tag.toLowerCase()}${styleAttr}>${children}</${tag.toLowerCase()}>`;
+      }
+
+      return Array.from(doc.body.childNodes).map(cleanNode).join('').trim();
+    }
+
     function htmlToMarkdown(html) {
       if (!html) return '';
       const root = document.createElement('div');
@@ -609,6 +968,12 @@ window.__ModuleLoader__.load({
           lines.splice(1, 0, sep);
           return `${lines.join('\n')}\n`;
         }
+        if (/^H[1-6]$/.test(tag)) return `\n${'#'.repeat(Number(tag[1]))} ${inner()}\n`;
+        if (tag === 'PRE') return '\n```\n' + (node.textContent || '') + '\n```\n';
+        if (tag === 'CODE') return '`' + inner() + '`';
+        if (tag === 'BLOCKQUOTE') return `${inner().split('\n').map((line) => `> ${line}`).join('\n')}\n`;
+        if (tag === 'A') return `[${inner()}](${node.getAttribute('href') || ''})`;
+        if (tag === 'HR') return '\n---\n';
         if (tag === 'DIV' || tag === 'P') return `${inner()}\n`;
         if (tag === 'SPAN') {
           const style = node.getAttribute('style') || '';
@@ -781,7 +1146,8 @@ window.__ModuleLoader__.load({
     }
 
     function snippetFor(text, query, len) {
-      const s = String(text || '').replace(/\s+/g, ' ').trim();
+      const raw = String(text || '');
+      const s = (looksLikeMarkdown(raw) ? markdownToPlain(raw) : raw).replace(/\s+/g, ' ').trim();
       if (!query) return s.slice(0, len);
       const idx = s.toLowerCase().indexOf(String(query).toLowerCase());
       if (idx < 0) return s.slice(0, len);
@@ -1069,6 +1435,14 @@ window.__ModuleLoader__.load({
 .fn-format-btn:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);border-color:color-mix(in srgb, var(--dsw-alias-brand-primary) 30%, var(--dsw-alias-border-l1))}
 .fn-size-wrap{position:relative;display:inline-flex;align-items:center}
 .fn-size-panel{position:absolute;top:calc(100% + 6px);left:0;z-index:12;display:flex;flex-direction:column;gap:6px;width:236px;padding:8px 10px;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-overlay);box-shadow:0 8px 24px rgba(0,0,0,.22)}
+.fn-style-panel{width:auto;min-width:170px}
+.fn-style-title{font-size:11px;color:var(--dsw-alias-label-secondary);margin-bottom:2px}
+.fn-swatch-grid{display:grid;grid-template-columns:repeat(5,22px);gap:6px}
+.fn-swatch{width:22px;height:22px;padding:0;border-radius:6px;border:1px solid var(--dsw-alias-border-l1);cursor:pointer;font-size:0}
+.fn-swatch:hover{transform:scale(1.08)}
+.fn-style-list{display:flex;flex-direction:column;gap:4px;min-width:160px}
+.fn-style-item{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--dsw-alias-label-primary);font-size:12.5px;cursor:pointer;text-align:left;font-family:inherit}
+.fn-style-item:hover{background:var(--dsw-alias-bg-layer-2)}
 .fn-size-row{display:flex;align-items:center;gap:6px}
 .fn-size-range{flex:1;min-width:80px;accent-color:var(--dsw-alias-brand-primary);cursor:pointer}
 .fn-size-val{font-size:11.5px;color:var(--dsw-alias-label-secondary);min-width:40px;text-align:center;font-variant-numeric:tabular-nums}
@@ -1081,6 +1455,21 @@ window.__ModuleLoader__.load({
 .fn-editor-content table{border-collapse:collapse;width:100%;margin:6px 0}
 .fn-editor-content th,.fn-editor-content td{border:1px solid color-mix(in srgb, var(--dsw-alias-label-primary) 22%, var(--dsw-alias-border-l1));padding:4px 8px;min-width:36px;vertical-align:top;text-align:left}
 .fn-editor-content th{background:color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);font-weight:600}
+.fn-editor-content p{margin:0 0 6px}
+.fn-editor-content p:last-child{margin-bottom:0}
+.fn-editor-content h1,.fn-editor-content h2,.fn-editor-content h3,.fn-editor-content h4,.fn-editor-content h5,.fn-editor-content h6{margin:10px 0 4px;font-weight:650;line-height:1.45}
+.fn-editor-content h1{font-size:18px}
+.fn-editor-content h2{font-size:16.5px}
+.fn-editor-content h3{font-size:15px}
+.fn-editor-content h4{font-size:14.5px}
+.fn-editor-content h5{font-size:14px}
+.fn-editor-content h6{font-size:13.5px;color:var(--dsw-alias-label-secondary)}
+.fn-editor-content code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;background:color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);padding:1px 4px;border-radius:4px}
+.fn-editor-content pre{margin:6px 0;padding:8px 10px;border-radius:8px;background:color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent);overflow-x:auto;white-space:pre-wrap;word-break:break-word}
+.fn-editor-content pre code{background:transparent;padding:0;font-size:12.5px;line-height:1.6}
+.fn-editor-content blockquote{margin:6px 0;padding:2px 10px;border-left:3px solid color-mix(in srgb, var(--dsw-alias-brand-primary) 45%, var(--dsw-alias-border-l1));color:var(--dsw-alias-label-secondary)}
+.fn-editor-content a{color:var(--dsw-alias-brand-primary);text-decoration:underline;cursor:pointer}
+.fn-editor-content hr{border:none;border-top:1px solid var(--dsw-alias-border-l1);margin:10px 0}
 .fn-editor-placeholder{position:absolute;left:0;top:0;color:var(--dsw-alias-label-secondary);opacity:.6;font-size:13.5px;line-height:1.9;pointer-events:none}
 .fn-ctx-menu{position:fixed;z-index:90;min-width:150px;background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l1);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.28);padding:4px;display:flex;flex-direction:column;gap:2px}
 .fn-ctx-item{display:flex;align-items:center;gap:8px;width:100%;height:30px;padding:0 10px;border:none;border-radius:7px;background:transparent;color:var(--dsw-alias-label-primary);font-size:12.5px;font-family:inherit;cursor:pointer;text-align:left}
@@ -1308,6 +1697,17 @@ window.__ModuleLoader__.load({
       );
     }
 
+    const TEXT_COLOR_SWATCHES = ['#d1242f', '#bc4c00', '#9a6700', '#1a7f37', '#0e8a8a', '#0969da', '#8250df', '#6e7781'];
+    const HIGHLIGHT_SWATCHES = ['rgba(255,208,0,0.38)', 'rgba(255,122,89,0.35)', 'rgba(88,166,255,0.35)', 'rgba(63,185,80,0.35)', 'rgba(171,125,248,0.35)'];
+    const FONT_PRESETS = [
+      { key: 'fontDefault', value: '' },
+      { key: 'fontSans', value: 'PingFang SC, Microsoft YaHei, sans-serif' },
+      { key: 'fontSerif', value: 'Songti SC, SimSun, serif' },
+      { key: 'fontKai', value: 'Kaiti SC, serif' },
+      { key: 'fontMono', value: 'Menlo, Consolas, monospace' },
+    ];
+    const LINE_HEIGHT_PRESETS = ['1', '1.25', '1.5', '1.75', '2', '2.5'];
+
     function NoteEditor({ note, isNew, onSaved, onDeleted }) {
       const [title, setTitle] = useState(note ? note.title || '' : '');
       const [content, setContent] = useState(note ? note.content || '' : '');
@@ -1325,8 +1725,10 @@ window.__ModuleLoader__.load({
       const [sizeHasSel, setSizeHasSel] = useState(true);
       const savedRangeRef = useRef(null);
       const sizeWrapRef = useRef(null);
+      const [stylePanel, setStylePanel] = useState(null);
+      const styleBarRef = useRef(null);
       const editorRef = useRef(null);
-      const initialHtmlRef = useRef(note && note.contentHtml ? note.contentHtml : textToHtml(note ? note.content || '' : ''));
+      const initialHtmlRef = useRef(note && note.contentHtml ? note.contentHtml : contentToHtml(note ? note.content || '' : ''));
       const idRef = useRef(note ? note.id : null);
       const baseRef = useRef(
         note
@@ -1349,11 +1751,29 @@ window.__ModuleLoader__.load({
         setContent((el.innerText || '').replace(/\u00a0/g, ' '));
       }
 
+      function onEditorClick(event) {
+        const anchor = event.target && event.target.closest ? event.target.closest('a') : null;
+        if (!anchor) return;
+        const href = anchor.getAttribute('href') || '';
+        if (!/^(https?:\/\/|mailto:)/i.test(href)) return;
+        event.preventDefault();
+        try {
+          window.open(href, '_blank', 'noopener,noreferrer');
+        } catch {
+          /* ignore */
+        }
+      }
+
       function exec(cmd) {
         const el = editorRef.current;
         if (!el) return;
         try {
           el.focus();
+        } catch {
+          /* ignore */
+        }
+        try {
+          document.execCommand('styleWithCSS', false, false);
         } catch {
           /* ignore */
         }
@@ -1481,9 +1901,174 @@ window.__ModuleLoader__.load({
         changeSize(sizeValue + delta);
       }
 
+      function styledRange(allowCollapsed) {
+        const el = editorRef.current;
+        if (!el) return null;
+        const selection = window.getSelection();
+        let range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+        if (
+          (!range || (range.collapsed && !allowCollapsed) || !el.contains(range.commonAncestorContainer)) &&
+          savedRangeRef.current &&
+          el.contains(savedRangeRef.current.commonAncestorContainer)
+        ) {
+          try {
+            selection.removeAllRanges();
+            selection.addRange(savedRangeRef.current);
+            range = selection.getRangeAt(0);
+          } catch {
+            /* ignore */
+          }
+        }
+        if (!range || !el.contains(range.commonAncestorContainer)) return null;
+        if (!allowCollapsed && range.collapsed) return null;
+        return range;
+      }
+
+      function toggleStylePanel(key) {
+        if (stylePanel === key) {
+          setStylePanel(null);
+          return;
+        }
+        const range = currentRange();
+        if (range && (key === 'line' || !range.collapsed)) savedRangeRef.current = range.cloneRange();
+        setStylePanel(key);
+      }
+
+      function applySpanStyle(prop, value) {
+        const el = editorRef.current;
+        if (!el) return;
+        const range = styledRange(false);
+        if (!range) {
+          store.notify(tr('selectTextForStyle'));
+          return;
+        }
+        try {
+          el.focus();
+        } catch {
+          /* ignore */
+        }
+        const live = window.getSelection();
+        if (live) {
+          try {
+            live.removeAllRanges();
+            live.addRange(range);
+          } catch {
+            /* ignore */
+          }
+        }
+        if (value) {
+          const command = prop === 'color' ? 'foreColor' : prop === 'background-color' ? 'hiliteColor' : 'fontName';
+          try {
+            document.execCommand('styleWithCSS', false, true);
+          } catch {
+            /* ignore */
+          }
+          try {
+            if (!document.execCommand(command, false, value) && command === 'hiliteColor') {
+              document.execCommand('backColor', false, value);
+            }
+          } catch {
+            /* ignore */
+          }
+          try {
+            document.execCommand('styleWithCSS', false, false);
+          } catch {
+            /* ignore */
+          }
+          el.querySelectorAll('font').forEach((font) => {
+            const span = document.createElement('span');
+            const color = font.getAttribute('color');
+            const face = font.getAttribute('face');
+            if (color) span.style.color = color;
+            if (face) span.style.fontFamily = face;
+            while (font.firstChild) span.appendChild(font.firstChild);
+            font.replaceWith(span);
+          });
+        } else {
+          const spans = Array.from(el.querySelectorAll('span')).filter((span) => span.style && span.style.getPropertyValue(prop));
+          for (const span of spans) {
+            let hit = false;
+            try {
+              hit = range.intersectsNode(span);
+            } catch {
+              hit = false;
+            }
+            if (!hit) continue;
+            span.style.removeProperty(prop);
+            if (!span.getAttribute('style')) {
+              const parent = span.parentNode;
+              if (parent) {
+                while (span.firstChild) parent.insertBefore(span.firstChild, span);
+                parent.removeChild(span);
+              }
+            }
+          }
+        }
+        syncFromEditor();
+      }
+
+      function applyLineHeight(value) {
+        const el = editorRef.current;
+        if (!el) return;
+        const range = styledRange(true);
+        if (!range) {
+          store.notify(tr('selectTextForStyle'));
+          return;
+        }
+        const blockTags = new Set(['P', 'DIV', 'LI', 'TD', 'TH', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE']);
+        const blockOf = (node) => {
+          let n = node && node.nodeType === 3 ? node.parentNode : node;
+          while (n && n !== el) {
+            if (n.nodeType === 1 && blockTags.has(n.tagName)) return n;
+            n = n.parentNode;
+          }
+          return null;
+        };
+        const targets = new Set();
+        const startBlock = blockOf(range.startContainer);
+        const endBlock = blockOf(range.endContainer);
+        if (startBlock) targets.add(startBlock);
+        if (endBlock) targets.add(endBlock);
+        if (startBlock && endBlock && startBlock !== endBlock) {
+          el.querySelectorAll('p,div,li,td,th,h1,h2,h3,h4,h5,h6,blockquote').forEach((block) => {
+            try {
+              if (range.intersectsNode(block)) targets.add(block);
+            } catch {
+              /* ignore */
+            }
+          });
+        }
+        if (!targets.size) {
+          const wrap = document.createElement('div');
+          while (el.firstChild) wrap.appendChild(el.firstChild);
+          el.appendChild(wrap);
+          targets.add(wrap);
+        }
+        for (const block of targets) {
+          if (value) block.style.lineHeight = value;
+          else block.style.removeProperty('line-height');
+          if (!block.getAttribute('style')) block.removeAttribute('style');
+        }
+        syncFromEditor();
+      }
+
       function onEditorPaste(event) {
         event.preventDefault();
-        const text = (event.clipboardData || window.clipboardData)?.getData('text/plain') || '';
+        const clipboard = event.clipboardData || window.clipboardData;
+        const html = clipboard ? clipboard.getData('text/html') || '' : '';
+        const text = clipboard ? clipboard.getData('text/plain') || '' : '';
+        if (html.trim()) {
+          const clean = sanitizePastedHtml(html);
+          if (clean) {
+            try {
+              document.execCommand('insertHTML', false, clean);
+              syncFromEditor();
+              return;
+            } catch {
+              /* fall through to plain text */
+            }
+          }
+        }
         if (!text) return;
         try {
           document.execCommand('insertText', false, text);
@@ -1592,6 +2177,19 @@ window.__ModuleLoader__.load({
         );
       }
 
+      const activeStyle = { background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-label-primary)' };
+
+      function swatchBtn(color, prop) {
+        return h('button', {
+          type: 'button',
+          className: 'fn-swatch',
+          title: color,
+          style: { background: color },
+          onMouseDown: (event) => event.preventDefault(),
+          onClick: () => applySpanStyle(prop, color),
+        });
+      }
+
       async function persist() {
         if (deletedRef.current) return;
         if (savingRef.current) {
@@ -1693,6 +2291,24 @@ window.__ModuleLoader__.load({
         };
       }, [sizeOpen]);
 
+      useEffect(() => {
+        if (!stylePanel) return undefined;
+        function onDown(event) {
+          const bar = styleBarRef.current;
+          if (bar && event.target && bar.contains(event.target)) return;
+          setStylePanel(null);
+        }
+        function onKey(event) {
+          if (event.key === 'Escape') setStylePanel(null);
+        }
+        window.addEventListener('mousedown', onDown);
+        window.addEventListener('keydown', onKey);
+        return () => {
+          window.removeEventListener('mousedown', onDown);
+          window.removeEventListener('keydown', onKey);
+        };
+      }, [stylePanel]);
+
       function onEditorContextMenu(event) {
         const el = editorRef.current;
         const selection = window.getSelection();
@@ -1741,7 +2357,10 @@ window.__ModuleLoader__.load({
           event.preventDefault();
           saveRef.current?.();
         }
-        if (event.key === 'Escape') setSizeOpen(false);
+        if (event.key === 'Escape') {
+          setSizeOpen(false);
+          setStylePanel(null);
+        }
       }
 
       return h(
@@ -1783,7 +2402,7 @@ window.__ModuleLoader__.load({
           { className: 'fn-editor-body' },
           h(
             'div',
-            { className: 'fn-format-bar' },
+            { className: 'fn-format-bar', ref: styleBarRef },
             h(
               'div',
               { className: 'fn-size-wrap', ref: sizeWrapRef },
@@ -1827,6 +2446,104 @@ window.__ModuleLoader__.load({
             formatBtn(tr('listOrderedLabel'), tr('orderedList'), () => exec('insertOrderedList')),
             h('span', { className: 'fn-format-sep' }),
             formatBtn(tr('tableLabel'), tr('tableTitle'), () => setTableDlg({ rows: 3, cols: 3 })),
+            h('span', { className: 'fn-format-sep' }),
+            h(
+              'div',
+              { className: 'fn-size-wrap' },
+              formatBtn('A', tr('textColor'), () => toggleStylePanel('color'), stylePanel === 'color' ? activeStyle : undefined),
+              stylePanel === 'color'
+                ? h(
+                    'div',
+                    { className: 'fn-size-panel fn-style-panel' },
+                    h('div', { className: 'fn-style-title' }, tr('textColor')),
+                    h('div', { className: 'fn-swatch-grid' }, TEXT_COLOR_SWATCHES.map((color) => swatchBtn(color, 'color'))),
+                    formatBtn(tr('styleDefault'), tr('styleDefault'), () => applySpanStyle('color', '')),
+                  )
+                : null,
+            ),
+            h(
+              'div',
+              { className: 'fn-size-wrap' },
+              formatBtn('▮', tr('highlight'), () => toggleStylePanel('highlight'), stylePanel === 'highlight' ? activeStyle : undefined),
+              stylePanel === 'highlight'
+                ? h(
+                    'div',
+                    { className: 'fn-size-panel fn-style-panel' },
+                    h('div', { className: 'fn-style-title' }, tr('highlight')),
+                    h('div', { className: 'fn-swatch-grid' }, HIGHLIGHT_SWATCHES.map((color) => swatchBtn(color, 'background-color'))),
+                    formatBtn(tr('styleDefault'), tr('styleDefault'), () => applySpanStyle('background-color', '')),
+                  )
+                : null,
+            ),
+            h(
+              'div',
+              { className: 'fn-size-wrap' },
+              formatBtn(tr('fontFamily'), tr('fontFamily'), () => toggleStylePanel('font'), stylePanel === 'font' ? activeStyle : undefined),
+              stylePanel === 'font'
+                ? h(
+                    'div',
+                    { className: 'fn-size-panel fn-style-panel' },
+                    h('div', { className: 'fn-style-title' }, tr('fontFamily')),
+                    h(
+                      'div',
+                      { className: 'fn-style-list' },
+                      FONT_PRESETS.map((preset) =>
+                        h(
+                          'button',
+                          {
+                            type: 'button',
+                            key: preset.key,
+                            className: 'fn-style-item',
+                            style: preset.value ? { fontFamily: preset.value } : undefined,
+                            onMouseDown: (event) => event.preventDefault(),
+                            onClick: () => applySpanStyle('font-family', preset.value),
+                          },
+                          tr(preset.key),
+                        ),
+                      ),
+                    ),
+                  )
+                : null,
+            ),
+            h(
+              'div',
+              { className: 'fn-size-wrap' },
+              formatBtn(tr('lineBtn'), tr('lineHeight'), () => toggleStylePanel('line'), stylePanel === 'line' ? activeStyle : undefined),
+              stylePanel === 'line'
+                ? h(
+                    'div',
+                    { className: 'fn-size-panel fn-style-panel' },
+                    h('div', { className: 'fn-style-title' }, tr('lineHeight')),
+                    h(
+                      'div',
+                      { className: 'fn-style-list' },
+                      LINE_HEIGHT_PRESETS.map((value) =>
+                        h(
+                          'button',
+                          {
+                            type: 'button',
+                            key: value,
+                            className: 'fn-style-item',
+                            onMouseDown: (event) => event.preventDefault(),
+                            onClick: () => applyLineHeight(value),
+                          },
+                          value,
+                        ),
+                      ),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'fn-style-item',
+                          onMouseDown: (event) => event.preventDefault(),
+                          onClick: () => applyLineHeight(''),
+                        },
+                        tr('styleDefault'),
+                      ),
+                    ),
+                  )
+                : null,
+            ),
           ),
           h(
             'div',
@@ -1840,6 +2557,7 @@ window.__ModuleLoader__.load({
               spellCheck: false,
               dangerouslySetInnerHTML: { __html: initialHtmlRef.current },
               onInput: syncFromEditor,
+              onClick: onEditorClick,
               onPaste: onEditorPaste,
               onKeyDown: onEditorKeyDown,
               onContextMenu: onEditorContextMenu,

@@ -76,12 +76,39 @@ function asTime(value) {
 const ALLOWED_TAGS = new Set([
   'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL', 'BR', 'DIV', 'P', 'SPAN', 'UL', 'OL', 'LI',
   'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD',
+  'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'CODE', 'PRE', 'BLOCKQUOTE', 'A', 'HR',
 ]);
-const ALLOWED_STYLES = new Set(['font-size', 'font-weight', 'font-style', 'text-decoration']);
+const ALLOWED_STYLES = new Set([
+  'font-size', 'font-weight', 'font-style', 'text-decoration', 'text-align',
+  'color', 'background-color', 'font-family', 'line-height',
+]);
+const ALLOWED_FONTS = new Set([
+  'system-ui', '-apple-system', 'blinkmacsystemfont', 'pingfang sc', 'hiragino sans gb', 'heiti sc', 'songti sc',
+  'kaiti sc', 'fangsong', 'microsoft yahei', 'simsun', 'simhei', 'noto sans sc', 'source han sans sc',
+  'serif', 'sans-serif', 'monospace', 'georgia', 'times new roman', 'courier new', 'consolas', 'menlo',
+]);
+
+function normalizeColor(value) {
+  if (/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(value)) return value;
+  const match = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*(0|1|0?\.\d+)\s*)?\)$/.exec(value);
+  if (match && [match[1], match[2], match[3]].every((n) => Number(n) <= 255)) return value;
+  return '';
+}
+
+function normalizeFontFamily(value) {
+  const families = value.split(',').map((item) => item.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
+  if (!families.length || families.length > 6) return '';
+  if (!families.every((item) => ALLOWED_FONTS.has(item))) return '';
+  return families.map((item) => (/^[a-z0-9-]+$/.test(item) ? item : `'${item.replace(/'/g, '')}'`)).join(',');
+}
 
 function sanitizeStyle(style) {
   const out = [];
-  for (const part of String(style || '').split(';')) {
+  const text = String(style || '')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&amp;/gi, '&');
+  for (const part of text.split(';')) {
     const index = part.indexOf(':');
     if (index < 0) continue;
     const prop = part.slice(0, index).trim().toLowerCase();
@@ -98,6 +125,25 @@ function sanitizeStyle(style) {
     } else if (prop === 'font-style') {
       if (!/^(normal|italic)$/.test(value)) continue;
       out.push(`${prop}:${value}`);
+    } else if (prop === 'text-align') {
+      if (!/^(left|center|right)$/.test(value)) continue;
+      out.push(`${prop}:${value}`);
+    } else if (prop === 'color' || prop === 'background-color') {
+      const color = normalizeColor(value);
+      if (!color) continue;
+      out.push(`${prop}:${color}`);
+    } else if (prop === 'font-family') {
+      const family = normalizeFontFamily(value);
+      if (!family) continue;
+      out.push(`${prop}:${family}`);
+    } else if (prop === 'line-height') {
+      if (/^\d(\.\d{1,2})?$/.test(value)) {
+        const n = Number(value);
+        if (n >= 1 && n <= 3) out.push(`${prop}:${value}`);
+      } else if (/^\d{2,3}px$/.test(value)) {
+        const px = Number.parseFloat(value);
+        if (px >= 12 && px <= 80) out.push(`${prop}:${value}`);
+      }
     } else {
       if (!/^(underline|line-through|none)$/.test(value)) continue;
       out.push(`${prop}:${value}`);
@@ -117,6 +163,7 @@ function sanitizeHtml(input) {
     if (!ALLOWED_TAGS.has(name)) return '';
     if (match.startsWith('</')) return `</${name.toLowerCase()}>`;
     if (name === 'BR') return '<br>';
+    if (name === 'HR') return '<hr>';
     const styleMatch = /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs || '');
     const style = styleMatch ? sanitizeStyle(styleMatch[1] ?? styleMatch[2]) : '';
     let extra = '';
@@ -127,6 +174,12 @@ function sanitizeHtml(input) {
         const count = Number(attrMatch[1] ?? attrMatch[2]);
         if (count >= 1 && count <= 50) extra += ` ${attr}="${count}"`;
       }
+    }
+    if (name === 'A') {
+      const hrefMatch = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs || '');
+      const href = hrefMatch ? (hrefMatch[1] ?? hrefMatch[2]).trim() : '';
+      if (!/^(https?:\/\/|mailto:)/i.test(href)) return '<a>';
+      extra += ` href="${href}" target="_blank" rel="noopener noreferrer"`;
     }
     return style ? `<${name.toLowerCase()}${extra} style="${style}">` : `<${name.toLowerCase()}${extra}>`;
   });
